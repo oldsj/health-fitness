@@ -263,7 +263,7 @@ private func isPossible(_ word: DayWord?) -> Bool {
         return days.map { words[$0.day]?.reasons ?? [] }
     }
     let plan: [[Proposal.Workout]?] = [[], nil, [lift], [lift]]
-    let twoLifts = DayReason("It makes two days of lifting in a row.")
+    let twoLifts = DayReason("It is too soon after another lift.")
     let thursday = "Thursday has no clear plan yet, and this depends on it."
 
     let well = try await Phone.runner()

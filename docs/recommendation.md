@@ -474,7 +474,7 @@ The user chooses how many sessions of each kind a week holds. Any of them can be
 | Quality run (`mix.quality`) | 0–2 | The hard one |
 | Easy run (`mix.easy`) | 0–6 | |
 | Ride (`mix.ride`) | 0–6 | Always easy, beside runs or instead of them |
-| Lift (`mix.lift`) | 0–3 | Three is the most that fits with a day between them (W3), week after week |
+| Lift (`mix.lift`) | 0–3 | Three is the most that fits, with one day between them instead of two (W3), week after week |
 | Walk (`mix.walk`) | 0–7 | Uses up no [training day](#long-walks) |
 
 The app starts with [the usual week](#the-usual-week-from-the-past) of the user's own past, as a guess. If there is none, it offers five starting mixes, none chosen in advance. Every number can be changed. Until there is a mix, nothing is planned: the default in `Config` is only the one that the examples use.
@@ -503,13 +503,20 @@ The week owes the mix and what a race adds. A day holds one session or rest. Whe
 
 - W1. No two hard runs (quality, long, race) on consecutive days.
 - W2. No leg lifting the day before a quality or long run. A workout without leg exercises is fine. One exception: if the week's only lift would otherwise be dropped, it may go there with its leg exercises [light](#light-lift).
-- W3. No lifting on consecutive days.
+- W3. At least two days without a lift between two (`lift_rest_days`). With three lifts a week it is one day, because three don't fit otherwise. It isn't a setting of its own.
+  - It counts from lifts that were really done, also across weeks. A day that hasn't synced counts if the plan had a lift on it.
+  - When the plan has a lift for today and it is too soon, today is a run or ride that the week still owes, and the lift goes to the first later day that fits. On a day with a caution point an easy run is a short one then. If today can't have a hard run and the lift needs its day, the hard run is left out, unless a goal puts that run before the second lift.
+  - The reason says it: "You lifted on Thursday and recovery is very low, so today is a short, easy run. The lift moves to tomorrow." If a hard run had to go: "Your long run is left out this week." If no day fits: "No later day this week has room for the lift."
+  - With "Keep my days" nothing moves, so the lift is left out: "Your days stay as they are, so this lift is left out."
+  - A missed lift can be too close to the next one on every day that it may have. If a lift would be lost for that, a day with a lift and the day of an easy run, a ride or a walk trade places. That never costs a hard run.
+  - By hand a lift is possible on any day.
+  - In a week that trains for a race, and if Saturday and Sunday are both fine for the long run, it goes on the one that is at least 7 days after the last one. A run that comes earlier can't go further than that one did (`run_cap`), and W3 would otherwise move it back and forth.
 - W4. No lift on the long run day.
 - W5. No more than `max_days_in_row` training days in a row, and no more than `max_train_days` in a week. A [level](#how-much-to-train) can say less or more.
 - W6. No leg lifting within 2 days before a race.
 - W7. Only on days the user has. A usual rest day is one of them only after [a missed day](#a-missed-day), or when [Aggressive](#how-much-to-train) opens it.
 
-W1 to W3 also look back at yesterday, even across weeks, and a race early next week counts for W1 and W6. W5 counts the days already trained this week; if that's already at the limit, the days left are rest.
+W1 to W3 also look back at the days before, even across weeks, and a race early next week counts for W1 and W6. W5 counts the days already trained this week; if that's already at the limit, the days left are rest.
 
 Until the app logs lifts itself, it can't know what a lift contains, so every planned lift counts as leg lifting here. See [Lift days before the app logs lifts](#lift-days-before-the-app-logs-lifts).
 
@@ -564,7 +571,7 @@ What a missed day does to the week is the user's choice (`days_can_move`):
 
 **A missed day never makes another one longer or harder, never costs a planned hard run ([one exception](#two-weeks-without-a-lift)), and the week never holds more than was planned.** From then on a plan holds the rest of the week in place. With Days can move it's the plan as it last stood before today, with Keep my days the one that the week's first day ended with. On the day that makes the week, it's made anew each time the app opens, until something is done, chosen or moved, so "Fine" brings back what "Tired" took away, and opening the app again changes nothing.
 
-- A day keeps what it was for. It can have an easy run in place of a hard one, never the other way round. Only when Days can move and today's limits rule out all that today was for, it can have something else that is still to come.
+- A day keeps what it was for, but for [a lift that trades places](#laying-out-the-week) (W3). It can have an easy run in place of a hard one, never the other way round. Only when Days can move and today's limits rule out all that today was for, it can have something else that is still to come.
 - What moves goes to a day that the week had left free, or to a rest day that is open, one workout on each. If there is none, it's dropped.
 - A quality or long run that is still to come stays on its own day. A rest day that opens is no reason to move it. It moves only if a missed lift has no day otherwise and gets one that way, and not in the last 7 days before a race. The week then says: "Sunday's long run moves to Saturday. That leaves a day for your lift."
 - Nothing is longer or harder than the planned workout that it takes the place of. That is the one of its own day, or else the first one of its kind that wasn't done.
@@ -578,7 +585,7 @@ A missed easy run, ride or walk is gone, unless a rest day that it opens is stil
 
 When last week's missed day opens a rest day, this week has what it would have had without that. Only the days change. A lift that goes to the rest day is still there on that morning.
 
-An invented week: Mika has the Running mix, two usual rest days, Wednesday and Saturday, and the long run on Sunday. Thursday's lift doesn't happen, so Saturday opens. The lift is on Friday then, the easy run on Saturday, and the long run stays on Sunday. If Mika can't train on Fridays and has no easy run, the long run goes to Saturday and the lift to Sunday, because a lift can't be on the day before the long run.
+An invented week: Mika has a long run, a quality run, two easy runs and one lift, two usual rest days, Wednesday and Saturday, and the long run on Sunday. Thursday's lift doesn't happen, so Saturday opens. The lift is on Friday then, the easy run on Saturday, and the long run stays on Sunday. If Mika can't train on Fridays and has one easy run, the long run goes to Saturday and the lift to Sunday, because a lift can't be on the day before the long run.
 
 Another one: Priya has the Running mix and time on Monday, Wednesday, Friday, Saturday and Sunday. Tuesday is the usual rest day, and on Thursday Priya can't. On Saturday the easy run doesn't happen. Sunday stays as it was, and in the week after it Tuesday can have one of the five workouts. Thursday stays closed. With "Keep my days" nothing moves. On Tuesday Priya can have an easy run if they like, and the next one of that week is left out.
 
@@ -851,7 +858,7 @@ A **hard day** has a `hard_run` or `heavy_legs` in it. The **load** is `session_
 
 - R0 to R2, R4, every [pain rule](#pain-and-injuries), limits from a visit, and the days after a race or a break.
 - `run_cap`, `run_step` and `week_step`. What Aggressive offers on top has to fit under them.
-- No two hard runs on consecutive days (W1), no lifting on consecutive days (W3), no heavy leg lifting the day before a quality or long run, and no leg lifting before a race (R9, W2, W6).
+- No two hard runs on consecutive days (W1), two days without a lift between two (W3), no heavy leg lifting the day before a quality or long run, and no leg lifting before a race (R9, W2, W6).
 - The caution points and what they do. A level can add to that, and never takes anything away. With any point at all, Aggressive opens and offers nothing. Today's plan counts in that, and so does the workout that an opened rest day would get.
 - **What isn't known never counts as good.** Without a full score for today (a missing night, a partial score, fewer than 28 nights to compare with), Aggressive is Normal for that day: the usual rest days stay and nothing extra is offered. The reason says so: "No recovery score today, so your usual rest day stays."
 
@@ -882,14 +889,14 @@ Invented. Noor has the Running mix (1 long, 1 quality, 1 easy, 2 lifts), usual r
 | **Score** | 72 | 66 | 31 | 58 | 70 | 64 | 44 | |
 | **Relaxed** | Rest | Quality | Rest | Lift | Rest | Long | Light lift | 993 |
 | **Normal** | Rest | Quality | Easy run | Lift | Rest | Long | Lift | 1,215 |
-| **Aggressive** | Quality | Lift, and an easy ride | Rest | Lift | Easy run | Long | Easy ride | 1,455 |
-| **Aggressive,** likes rides, lifts only what's needed | Quality | Short lift, and an easy ride | Rest | Short lift, and an easy ride | Easy run | Long | Easy ride | 1,335 |
+| **Aggressive** | Quality | Easy run | Rest | Lift, and an easy ride | Easy ride | Long | Lift | 1,455 |
+| **Aggressive,** likes rides, lifts only what's needed | Quality | Easy run | Rest | Short lift, and an easy ride | Easy ride | Long | Short lift | 1,215 |
 
 - **Relaxed:** four training days, so the easy run goes. Wednesday's 31 makes it a day of rest, and Sunday's 44 makes the lift light.
 - **Normal:** as today. Wednesday's 31 brings the easy run forward and the lift moves to Thursday. Sunday's 44 is one sign alone, so the lift stays.
-- **Aggressive:** 72 and 70 open Monday and Friday. Wednesday's 31 makes it the week's day of rest. By Sunday the week's workouts are done, so it is a day off, with an easy ride as the option.
-- **With "Only what's needed" for lifts:** 12 hard sets a week instead of 28, and one more ride. The week isn't at its limit of 1,500, so a longer ride would fit too.
-- **An offer is only that.** On Thursday Aggressive offers a ride after the lift as well, and Noor skips it.
+- **Aggressive:** 72 opens Monday for the quality run. Wednesday's 31 makes it the week's day of rest, and the lift moves to Thursday. Friday has nothing left to take, because Sunday's lift would be too soon there, so it is a day off with an easy ride as the option.
+- **With "Only what's needed" for lifts:** 12 hard sets a week instead of 28. The week isn't at its limit of 1,500, so longer rides would fit too.
+- **An offer is only that.** Noor takes the rides on Thursday and Friday and skips Wednesday's walk.
 
 The loads are effort × minutes: quality 7 × 45, long 4 × 90, easy run 3 × 40, easy ride 3 × 40. Lifts count 3 minutes a set: 14 sets at effort 5, a light one 9 at 4, a short one 6 at 5.
 
@@ -1349,8 +1356,8 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 
 ### Days
 
-**1. Normal quality day.** Wen, target-time 10K. Tuesday; Sunday was the long run, Monday rest. HRV 47 against a baseline of 45 (sd of ln 0.16), sleeping heart rate 57 against 58 (sd 2.2), slept 7 h 20, as usual. ACWR 1.09. So far: rest. The week owes 1 quality, 1 long, 1 easy, 2 lifts.
-→ z +0.27 and +0.45, score **81**. No caution. Pick: **quality**, 6 × 2 min. Week: quality, lift, easy, lift, rest, long on Sunday (5 training days). Reason: "You're recovered, and this is your quality day."
+**1. Normal quality day.** Wen, target-time 10K. Tuesday; Saturday was the long run, Sunday a lift, Monday rest. HRV 47 against a baseline of 45 (sd of ln 0.16), sleeping heart rate 57 against 58 (sd 2.2), slept 7 h 20, as usual. ACWR 1.09. So far: rest. The week owes 1 quality, 1 long, 1 easy, 2 lifts.
+→ z +0.27 and +0.45, score **81**. No caution. Pick: **quality**, 6 × 2 min. Week: quality, lift, easy, rest, long on Saturday, lift on Sunday (5 training days). Reason: "You're recovered, and this is your quality day."
 
 **2. A low morning after a short night.** Priya, half marathon, just finish. Wednesday, quality planned. So far: lift, rest. HRV 30 against 35 (0.20), heart rate 63.5 against 62 (1.8), slept 5 h 25 against a usual 7 h (sd 1 h).
 → The heart measures alone give 39, and the short night takes it to **28**: very low (2), R8. Pick: **easy run**. Quality moves to Thursday, then lift, rest, long on Sunday. Reason: "Recovery is very low after a short night, so today is easy. Quality moves to tomorrow." After a normal night: 39, one point, and quality stays.
@@ -1365,34 +1372,34 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 → `worse`, R4. Pick: **lift**, with squats swapped for the first substitute that doesn't load the knee high, or skipped. In releases 1 and 2: lift, normal, avoid the knee. If it is back to 2 or less on the next two mornings and the swelling is gone: easy run at half the last comfortable distance.
 
 **6. Stop and see someone.** Imani, 10K target in 8 weeks. Top of the foot, one sore spot on the bone, aches at night. Wednesday. So far: lift, easy run.
-→ `stop`, R2, goal **on hold**. No run offered, no override. Pick: **upper-body lift** seated, or rest. In releases 1 and 2: lift, normal, avoid the foot. No runs for the rest of the week. Text: "This pattern can be a bone stress injury. Please see a doctor or physio before you run again."
+→ `stop`, R2, goal **on hold**. No run offered, no override. Pick: **rest**, because Monday's lift was too short ago for another one. The next one is on Thursday, **upper body**, seated. By hand it is possible today. In releases 1 and 2: lift, normal, avoid the foot. No runs for the rest of the week. Text: "This pattern can be a bone stress injury. Please see a doctor or physio before you run again."
 
 **7. A high ratio alone doesn't block; the single-run cap does.** Kofi, no goal, wants 12 km. Sunday, long run planned. So far: easy, quality, lift, rest, lift, rest. Longest in 30 days 8.0 km, two weeks ago. Last six days 15 km, usual week 15 km. Score 80.
 → Cap 8.8, rounded down to **8.5 km**. ACWR about 1.6, one caution point, no effect. Reason: "8.5 km today: a little past your longest run this month."
 
 **8. Crowded week.** Mei, half marathon target. **Settings: 2 easy runs, so 4 runs a week; free only Tuesday, Thursday (two sessions fine), Saturday and Sunday.** Tuesday; Sunday was the long run. So far: rest. Owes 1 quality, 1 long, 2 easy, 2 lifts.
-→ Tuesday **quality**, Thursday **lift then easy run**, Saturday **long**, Sunday **lift**. One easy run dropped. With "just finish" instead, quality is dropped and both easy runs stay: lift, lift + easy, long, easy. With the default 3 runs nothing is dropped.
+→ Tuesday **quality**, Thursday **lift then easy run**, Saturday **long**, Sunday **lift**. One easy run dropped. With "just finish" instead, quality is dropped and both easy runs stay: easy, lift + easy, long, lift. With the default 3 runs nothing is dropped.
 
 **9. Too little time.** Dana runs 14 km a week, longest 6 km, and wants to finish a half marathon in 8 weeks.
 → 6 build weeks (week/long): 15.5/6.6, 17.1/7.2, 18.8/7.9, cutback 14.1/5.5, 20.6/8.6, 22.7/9.4. Needs 25/15. **Too tight.** The race would be 2.2× the longest run. Offers: a race 16 weeks out (14 build + 2 taper) or 18 for "good"; a 10K the same day, **on track**; or go ahead. **Best-effort plan:** 15.5/7.2, 17.1/8.6, 18.8/10.3, cutback 14.1/7.2, 20.6/12.3, 22.7/13.6, then taper weeks of 16 and 10 km with a 9.5 km long run in the first. The race is 1.55× the longest run, so every long run and the race are run 2 min, walk 1. No quality; 3 runs and 2 lifts a week.
 
 **10. Cold start.** Sam has a new watch, runs 8 km a week, longest 4.5 km, wants to finish a 10K in 10 weeks. First Monday, no lift before and first workout on every one.
-→ No score, no ACWR, confidence low. Verdict **thin** (9 build weeks reach 18.8/8.2; least is 15/7.5). Pick: **lift**, finding starting weights (in releases 1 and 2 just: lift, light). No quality yet, so an easy run takes its place. Week: lift, easy, lift, easy, rest, long, rest.
+→ No score, no ACWR, confidence low. Verdict **thin** (9 build weeks reach 18.8/8.2; least is 15/7.5). Pick: **lift**, finding starting weights (in releases 1 and 2 just: lift, light). No quality yet, so an easy run takes its place. Week: lift, easy, rest, lift, easy, rest, long.
 
 **11. A strain breaks the plan.** Jonas, half marathon, just finish, 12 weeks out, 28 km a week, longest 12 km: was **on track**. Pulled a hamstring on Monday's run; today is Thursday. So far: easy, rest, rest.
-→ `worse`, muscle: hold 2 weeks, restart at 50%, cutback every 3rd week. The long run reaches 13.2 km: now **too tight**. Three more weeks gives **thin** (15.9 km). Pick: **lift** without hamstring exercises (in releases 1 and 2: lift, normal, avoid the back of the thigh). Week: lift, rest, lift, rest. No runs.
+→ `worse`, muscle: hold 2 weeks, restart at 50%, cutback every 3rd week. The long run reaches 13.2 km: now **too tight**. Three more weeks gives **thin** (15.9 km). Pick: **lift** without hamstring exercises (in releases 1 and 2: lift, normal, avoid the back of the thigh). Week: lift, rest, rest, lift. No runs.
 
-**12. Override.** Ravi, 10K target. Wednesday. So far: rest, then a lift yesterday that wasn't planned, done in another app, legs question unanswered. So R9 gives **easy** today, then quality, lift, rest, long on Sunday. Ravi picks quality anyway.
-→ Allowed, with one line: "Legs may still be tired from yesterday." Rest of the week: lift, easy, long, rest.
+**12. Override.** Ravi, 10K target. Wednesday, lift planned. So far: rest, then a lift yesterday that wasn't planned, done in another app, legs question unanswered. So today's lift is too soon (W3) and goes to Friday, and R9 allows no hard run: **easy** today, then quality, lift, rest, long on Sunday. Ravi picks quality anyway.
+→ Allowed, with one line: "Legs may still be tired from yesterday." Rest of the week: easy, lift, rest, long.
 
 **13. Lifts only.** Bea, Strength mix (3 lifts), has never run. Wednesday. So far: lift, rest. Recovery 44 and feels tired.
 → Low (1) + tired (1) = 2, R8. Pick: **light lift**. Week: rest, lift on Friday, rest, rest. Reason: "Recovery is low and you feel tired, so today's lift is light." No line about running anywhere, and no question about a longest run. At 4 points it would be rest or a walk, with the two lifts on Thursday and Saturday. A run added by hand would be run-walk, 3 km at most.
 
 **14. Rides, and a crowded week.** Hugo, "a bit of both" with rides (2 rides, 2 lifts, 1 walk), no goal. This week only Thursday and Saturday are free. Today is Thursday, with nothing done so far. The longest ride in 30 days was 35 minutes, 9 days ago.
-→ Two days for five sessions. The walk goes first, then a ride, then the 2nd lift. The last ride stays: a crowded week keeps a bit of both. Pick: **lift**, and on Saturday a **ride of 40 minutes**, 5 more than the longest, not the usual setting of 45. If a knee is swollen on Saturday (joint, `worse`): no ride, so the 2nd lift takes its place, without exercises that load the knee.
+→ Two days for five sessions. The walk goes first, then a ride, then the 2nd lift. The last ride stays: a crowded week keeps a bit of both. Pick: **lift**, and on Saturday a **ride of 40 minutes**, 5 more than the longest, not the usual setting of 45. If a knee is swollen on Saturday (joint, `worse`): no ride, and Thursday's lift was too short ago for the 2nd one, so it is a **walk**.
 
 **15. A first 5K, without a long run.** Farah walks, "get moving" mix (2 lifts, 3 walks), has never run or lifted, and wants to finish a 5K in 12 weeks. Monday.
-→ A 5K adds 2 easy runs, which replace 2 walks. 11 build weeks and 1 taper week. Four weeks of run-walk, then (week/longest) 6.0/3.0, 6.6/3.3, 7.2/3.6, cutback 5.4/2.5, 7.8/3.9, 8.4/4.2, 9.2/4.6. Needs 8/4: **thin**. "Good" is 12/5, which takes a third run and one more week, and the app says so. Pick: **lift**, finding starting weights (in releases 1 and 2: lift, light). Week: run-walk (7 rounds of 1 minute run, 2 walk), lift, run-walk, walk, rest, rest. No quality and no long run.
+→ A 5K adds 2 easy runs, which replace 2 walks. 11 build weeks and 1 taper week. Four weeks of run-walk, then (week/longest) 6.0/3.0, 6.6/3.3, 7.2/3.6, cutback 5.4/2.5, 7.8/3.9, 8.4/4.2, 9.2/4.6. Needs 8/4: **thin**. "Good" is 12/5, which takes a third run and one more week, and the app says so. Pick: **lift**, finding starting weights (in releases 1 and 2: lift, light). Week: lift, run-walk (7 rounds of 1 minute run, 2 walk), walk, lift, run-walk, rest, rest. No quality and no long run.
 
 **16. Another sport.** Sofia, no goal. Tuesday, quality planned. Nothing done of the week yet.
 → *a.* A swim of 45 minutes yesterday that nobody rated: it counts as a hard one, R9. Pick: **lift**, and the week has quality, the 2nd lift and the long run after it. With the swim that makes five training days, as many as `max_train_days` allows, so the easy run goes. Reason: "Yesterday's workout may have been a hard one, so lift today. Quality moves to Thursday." Rated 5, the quality run stays. *b.* A match this morning: **done for today**, and quality is tomorrow. The easy run goes here too.
@@ -1410,7 +1417,7 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 → R0. Pick: **rest**, nothing to choose, and nothing on the days ahead. "This can be a blood clot. Call a doctor now. Short of breath or chest pain: call 911 or your local emergency number." Once a visit has looked at it, the calf is a sore spot in `watch`, and the week comes back.
 
 **21. After being sick.** Mila again, no goal. Sick from Monday to Wednesday, 3 days, and it has passed.
-→ *a.* Thursday, easy run planned. Three easy days come first. Pick: **light lift**. An easy run instead is **2.5 km**, 18 minutes, and "Just run" says 2.9 km. The long run on Sunday is an easy one, because only two easy days are before it. *b.* Sunday, after an easy run and a light lift: "You're only just back from being sick, so rest today."
+→ *a.* Thursday, easy run planned. Three easy days come first. Pick: **light lift**. An easy run instead is **2.5 km**, 18 minutes, and "Just run" says 2.9 km. The long run is an easy one and comes on Saturday. The 2nd lift goes: until Saturday it is too soon for it, and a day whose hard run is ruled out after being sick gets no lift. *b.* Sunday, after an easy run and a light lift: "You're only just back from being sick, so rest today."
 
 **22. A car ride that was recorded as a run.** The same week as in 18, on Thursday, and ten days ago "a run" of 38 km in 35 minutes.
 → Nobody runs that fast, so how far that was is unknown, and nobody is asked about a race. "Just run" says **13.2 km at most**, from the real long run of 12 km. As a run of 38 km it would have been 41.8.
@@ -1418,7 +1425,7 @@ Day examples use the [defaults](#config) and the Running mix (1 long, 1 quality 
 **23. The day after a hike.** Mila again, no goal. Tuesday, quality planned. Monday was a rest day, with a hike of 3 hours.
 → Rated 8, it was a hard day. Pick: **lift**, and quality moves to Thursday. Not rated, it was a long easy one: **quality** stays, and the week keeps all it had. On Wednesday morning, a walk of 80 minutes: the **lift** stays.
 
-**24. A short jog before the lift.** The same week, on Friday, with the 2nd lift planned. So far today: an easy jog of 1.5 km in 10 minutes.
+**24. A short jog before the lift.** Mila again, on Friday, with the 2nd lift planned. So far: rest, lift, quality, easy. So far today: an easy jog of 1.5 km in 10 minutes.
 → Pick: **lift**, as planned. The 1.5 km count for every distance limit: "Just run" says **11.7 km at most**, instead of 13.2. Without an effort it may have been a hard one, so it counts as a run: **done for today**, the lift moves to Saturday, and that is the fifth training day, so the long run goes.
 
 **A second hard run that is too much.** Tessa, no goal, runs 20 km a week: a long run, two quality runs and an easy one. Monday, nothing done yet.

@@ -51,12 +51,12 @@
       "load": 1455,
       "days": [
         {"pick": "run_quality", "reason": "You're recovered and on Aggressive, so your usual rest day has room for your quality run.", "done": [{"kind": "run_quality", "km": 7, "minutes": 45}]},
-        {"pick": "lift", "offer": "ride", "done": [{"kind": "lift", "sets": 14, "leg_sets": 4}, {"kind": "ride", "minutes": 40}]},
-        {"pick": "rest", "offer": "walk", "reason": "Recovery is very low and you're on Aggressive, so rest today. The easy run moves to Sunday."},
-        {"pick": "lift", "offer": "ride", "done": [{"kind": "lift", "sets": 14, "leg_sets": 4}]},
         {"pick": "run_easy", "done": [{"kind": "run_easy", "km": 6.5, "minutes": 40}]},
+        {"pick": "rest", "offer": "walk", "reason": "Recovery is very low and you're on Aggressive, so rest today. The lift moves to tomorrow."},
+        {"pick": "lift", "offer": "ride", "done": [{"kind": "lift", "sets": 14, "leg_sets": 4}, {"kind": "ride", "minutes": 40}]},
+        {"pick": "rest", "offer": "ride", "done": [{"kind": "ride", "minutes": 40}]},
         {"pick": "run_long", "done": [{"kind": "run_long", "km": 14, "minutes": 90}]},
-        {"pick": "rest", "offer": "ride", "done": [{"kind": "ride", "minutes": 40}]}
+        {"pick": "lift", "done": [{"kind": "lift", "sets": 14, "leg_sets": 4}]}
       ]
     },
     {
@@ -64,15 +64,15 @@
       "level": "aggressive",
       "liked": ["rides"],
       "only_needed": ["lifts"],
-      "load": 1335,
+      "load": 1215,
       "days": [
         {"pick": "run_quality", "done": [{"kind": "run_quality", "km": 7, "minutes": 45}]},
-        {"pick": "lift", "sets": 6, "offer": "ride", "done": [{"kind": "lift", "sets": 6, "leg_sets": 2}, {"kind": "ride", "minutes": 40}]},
+        {"pick": "run_easy", "done": [{"kind": "run_easy", "km": 6.5, "minutes": 40}]},
         {"pick": "rest", "offer": "walk"},
         {"pick": "lift", "sets": 6, "offer": "ride", "done": [{"kind": "lift", "sets": 6, "leg_sets": 2}, {"kind": "ride", "minutes": 40}]},
-        {"pick": "run_easy", "done": [{"kind": "run_easy", "km": 6.5, "minutes": 40}]},
+        {"pick": "rest", "offer": "ride", "done": [{"kind": "ride", "minutes": 40}]},
         {"pick": "run_long", "done": [{"kind": "run_long", "km": 14, "minutes": 90}]},
-        {"pick": "rest", "offer": "ride", "done": [{"kind": "ride", "minutes": 40}]}
+        {"pick": "lift", "sets": 6, "done": [{"kind": "lift", "sets": 6, "leg_sets": 2}]}
       ]
     }
   ]

@@ -40,6 +40,8 @@ struct WeekLayout {
         var isFree = true
         var allowsTwo = false
         var isLongRunDay = false
+        /// Less than a week after the last one, where that matters.
+        var isSoonAfterLongRun = false
         /// What the user mostly does on other weekdays.
         var unusual: Set<WorkoutKind> = []
         /// Moved here by hand, and moved away from here.
@@ -60,6 +62,8 @@ struct WeekLayout {
         var hardRun: WorkoutKind?
         /// It is for a hard run, and has room for a lift that was missed once that run is on another day.
         var canTakeLift = false
+        /// It is for a lift, and could have one of these if the lift went to the day of it.
+        var canSwapLift: Set<WorkoutKind> = []
     }
 
     /// What the day before means for a day.
@@ -68,7 +72,8 @@ struct WeekLayout {
         var hasRun = false
         /// Every planned lift counts as leg lifting, until the app knows what is in it.
         var hasHeavyLegs = false
-        var hasLift = false
+        /// How many days after it have no lift yet, because of one on it or before it.
+        var liftRest = 0
         var kinds: Set<WorkoutKind> = []
         /// Training days in a row, this one included.
         var row = 0
@@ -93,6 +98,8 @@ struct WeekLayout {
     var raceDay: LocalDate?
     var maxTrainDays: Int
     var maxDaysInRow: Int
+    /// How many days without a lift come between two.
+    var liftRestDays: Int
     /// Lifts are only what's needed: the second one gives way first, and none is heavy on the legs.
     var hasNeededLifts = false
     /// What a level asks for. `nil` on Normal.
@@ -108,6 +115,7 @@ struct WeekLayout {
     var runsToRace: Int?
     /// The hard run that `protect` moved or left out for a lift.
     private(set) var madeRoom: WorkoutChange?
+    var leftOutForLift: WorkoutKind?
 
     /// What a level asks for on top of the rules. It comes before runs and rides, and after lifts.
     struct Wants {
@@ -212,6 +220,14 @@ struct WeekLayout {
         }
     }
 
+    /// A lift may take the day of a hard run, and the order of what goes first decides.
+    mutating func openHardDaysToLifts() {
+        for index in days.indices where days[index].canTakeLift {
+            days[index].allowed.insert(.lift)
+            days[index].hardRun = nil
+        }
+    }
+
     /// A hard run that isn't on the day it was planned for.
     private func movedRun(_ planned: [LocalDate: [WorkoutKind]]) -> WorkoutChange? {
         let week = zip(days.map(\.date), solve().cells)
@@ -310,7 +326,7 @@ struct WeekLayout {
         if cell.hasHardRun, state.before.hasHardRun || toRace == 1 { broken.append(.hardRunsApart) }
         if cell.hasHardRun, state.before.hasHeavyLegs { broken.append(.freshLegs) }
         if cell.hasHardRun, state.easyDays > 0 { broken.append(.dailyRules) }
-        if cell.hasLift, state.before.hasLift { broken.append(.liftsApart) }
+        if cell.hasLift, state.before.liftRest > 0 { broken.append(.liftsApart) }
         if cell.hasLift, cell.has(.long) { broken.append(.noLiftOnLongRun) }
         if cell.trains, day.done?.trained != true {
             if state.before.row >= maxDaysInRow || state.trained >= maxTrainDays { broken.append(.restDays) }
@@ -364,7 +380,8 @@ struct WeekLayout {
             hasHardRun: cell.hasHardRun || done?.hasHardRun == true,
             hasRun: cell.hasRun || done?.hasRun == true,
             hasHeavyLegs: cell.hasLift && !hasNeededLifts || done?.hasHeavyLegs == true,
-            hasLift: cell.hasLift || done?.hasLift == true,
+            liftRest: cell.hasLift || done?.liftRest ?? 0 > 0
+                ? liftRestDays : max(0, state.before.liftRest - 1),
             kinds: kinds, row: trained ? state.before.row + 1 : 0, trained: trained)
         return state
     }
@@ -474,32 +491,45 @@ struct WeekLayout {
             let day = layout.days[index]
             var best: (cost: Cost, cells: [Cell], lightLegsOn: LocalDate?)?
             for (rank, cell) in options[index] {
-                var state = state
-                var lightLegsOn: LocalDate?
-                if day.fixed == nil {
-                    guard cell.isMade(only: { $0 == .rest || state.remaining[$0] > 0 }) else { continue }
-                    var problems = layout.problems(cell, on: index, after: state)
-                    if allowsLightLegs, problems == [.freshLegs], index > 0, !state.usedLightLegs,
-                        layout.done.lift == 0, state.remaining.lift == layout.owed.lift - 1
-                    {
-                        problems = []
-                        state.usedLightLegs = true
-                        lightLegsOn = layout.days[index - 1].date
-                    }
-                    // Then it is the week's only one.
-                    if state.usedLightLegs, cell.hasLift { continue }
-                    guard problems.isEmpty else { continue }
-                }
-                guard let rest = self.best(from: index + 1, layout.next(cell, on: index, after: state)) else {
-                    continue
-                }
-                let cost = cost(of: cell, rank: rank, on: day, after: state, and: rest.cost)
+                guard let step = step(cell, on: index, after: state),
+                    let rest = self.best(from: index + 1, step.state)
+                else { continue }
+                let cost = cost(of: cell, rank: rank, on: day, after: step.before, and: rest.cost)
                 if best.map({ cost < $0.cost }) ?? true {
-                    best = (cost, [cell] + rest.cells, lightLegsOn ?? rest.lightLegsOn)
+                    best = (cost, [cell] + rest.cells, step.lightLegsOn ?? rest.lightLegsOn)
                 }
             }
             known[key] = best
             return best
+        }
+
+        private struct Step {
+            /// Before the day, and after it.
+            var before: State
+            var state: State
+            var lightLegsOn: LocalDate?
+        }
+
+        /// What a day comes to with this cell, or `nil` if a rule is against it. By itself, as `cost` is.
+        private func step(_ cell: Cell, on index: Int, after state: State) -> Step? {
+            var state = state
+            var lightLegsOn: LocalDate?
+            if layout.days[index].fixed == nil {
+                guard cell.isMade(only: { $0 == .rest || state.remaining[$0] > 0 }) else { return nil }
+                var problems = layout.problems(cell, on: index, after: state)
+                if allowsLightLegs, problems == [.freshLegs], index > 0, !state.usedLightLegs,
+                    layout.done.lift == 0, state.remaining.lift == layout.owed.lift - 1
+                {
+                    problems = []
+                    state.usedLightLegs = true
+                    lightLegsOn = layout.days[index - 1].date
+                }
+                // Then it is the week's only one.
+                if state.usedLightLegs, cell.hasLift { return nil }
+                guard problems.isEmpty else { return nil }
+            }
+            return Step(
+                before: state, state: layout.next(cell, on: index, after: state), lightLegsOn: lightLegsOn)
         }
 
         /// By itself, so that it takes no stack while the days after it are tried.
@@ -516,7 +546,9 @@ struct WeekLayout {
                 cost.daily[2] += wants.hasHardDaysApart && isHard && isAfterHard ? 1 : 0
             }
             cost.daily[3] += cell.second == nil ? 0 : 1
-            cost.daily[4] += cell.first == .long && !day.isLongRunDay ? 1 : 0
+            if cell.first == .long {
+                cost.daily[4] += (day.isLongRunDay ? 0 : 2) + (day.isSoonAfterLongRun ? 1 : 0)
+            }
             cost.daily[5] += day.unusual.count(where: cell.has)
             cost.daily[6] += state.before.kinds.count(where: cell.has)
             cost.ranks.insert(rank, at: 0)

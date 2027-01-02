@@ -31,7 +31,9 @@ func expectWeekRules(
             #expect(!before.hasHeavyLegs || isException, "W2 \(place)")
         }
         if kinds.contains(.lift) {
-            #expect(before.lifts == 0, "W3 \(place)")
+            let rest = config.plan.liftRestDays
+            let isFarEnough = (1...rest).allSatisfy { log[day.day.adding(days: -$0)]?.lifts ?? 0 == 0 }
+            #expect(isFarEnough || day.day == today && pick.isByHand, "W3 \(place)")
             #expect(!kinds.contains(.long), "W4 \(place)")
             if let race = raceDay {
                 #expect(!(0...2).contains(race.days(since: day.day)), "W6 \(place)")
@@ -151,11 +153,11 @@ func splitGivesTheSamePick(daysOld: Int, seed: Int) throws {
 private func steadyRunner(through: LocalDate = today) -> History {
     var history = History(from: today.adding(days: -80), through: through, timeZone: "UTC")
     for week in 0..<8 {
-        for (weekday, km, kind) in [(2, 6.0, RunKind.quality), (4, 6, .easy), (7, 10, .long)] {
+        for (weekday, km, kind) in [(3, 6.0, RunKind.quality), (4, 6, .easy), (7, 10, .long)] {
             let ago = today.weekday - weekday + 7 * week
             if ago > 0 { history.runs.append(run(ago, km, kind)) }
         }
-        for weekday in [3, 5] where today.weekday - weekday + 7 * week > 0 {
+        for weekday in [2, 5] where today.weekday - weekday + 7 * week > 0 {
             history.lifts.append(lift(today.weekday - weekday + 7 * week, .unknown))
         }
     }
@@ -530,7 +532,7 @@ private func fine(_ day: LocalDate = today) -> Today {
     }
 
     @Test func aBoneGetsOneLightQualityRunAWeekAlsoByHand() {
-        // The quality run was on Tuesday, so Friday would be the second one. No run on Thursday, because a
+        // The quality run was on Wednesday, so Friday would be the second one. No run on Thursday, because a
         // bone needs a day between runs too.
         var history = steadyRunner()
         history.runs.removeAll { $0.day == today.adding(days: -1) }
@@ -539,7 +541,7 @@ private func fine(_ day: LocalDate = today) -> Today {
         #expect(pick(history).pain[0].tissue == .boneEdge && pick(history).pain[0].state == .managed)
         #expect(!pick(history, .quality).isByHand)
         // Without it there is room for one, and the race doesn't make it a hard one.
-        history.runs.removeAll { $0.day == today.adding(days: -3) }
+        history.runs.removeAll { $0.day == today.adding(days: -2) }
         let one = pick(history, .quality)
         #expect(one.isByHand && one.pick.run?.effort == QualitySession.light.effort)
     }

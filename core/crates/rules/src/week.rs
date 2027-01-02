@@ -61,6 +61,8 @@ pub struct Week {
     pub days_off: BTreeSet<Day>,
     /// In a week, with what the level makes of it today.
     pub max_train_days: i64,
+    /// How many days without a lift come between two.
+    pub lift_rest_days: i64,
     /// How far the race goes that they train for. Without it the days after it are those after a marathon.
     pub race_km: Option<f64>,
     pub paces: Paces,
@@ -208,7 +210,7 @@ pub enum WeekRule {
     HardDaysApart,
     /// W2. No leg lifting the day before a hard run.
     FreshLegs,
-    /// W3. No lifting on two days in a row.
+    /// W3. Enough days without a lift between two.
     LiftsApart,
     /// W4. No lift on the day of the long run.
     NoLiftOnLongRun,
@@ -767,7 +769,8 @@ impl WeekCheck<'_> {
         let is_after_hard = is_relaxed && has_lift && log.has_hard_run(yesterday);
         let is_apart = !(has(Planned::is_hard_run) && is_race_tomorrow) && !is_after_hard;
         found.advise(!is_apart, Why::Week(WeekRule::HardDaysApart));
-        let had_lift = log.entry(yesterday).is_some_and(|it| it.lifts > 0);
+        let since = day.plus(-self.week.lift_rest_days);
+        let had_lift = log.between(since, yesterday).any(|it| it.lifts > 0);
         found.advise(has_lift && had_lift, Why::Week(WeekRule::LiftsApart));
         let is_on_long = has_lift && has(|it| it.is_long);
         found.advise(is_on_long, Why::Week(WeekRule::NoLiftOnLongRun));
