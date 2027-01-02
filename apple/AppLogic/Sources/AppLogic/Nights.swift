@@ -55,25 +55,35 @@ public struct NightPart: Hashable, Sendable {
 }
 
 extension Known {
+    /// Apple's measure, to compare with Health and other apps. It is no part of the score. `nil` if the score goes by it
+    /// already, or if there is none.
+    public var appleHRV: NightPart? {
+        guard let nights, nightParts.contains(where: { $0.kind == .hrv(.rmssd) }) else { return nil }
+        let part = hrv(.sdnn, RecoveryBaselines(for: today, nights: nights, config: config.recovery))
+        return part.value == nil ? nil : part
+    }
+
+    private func range(_ baseline: Baseline?, minSD: Double) -> ClosedRange<Double>? {
+        guard let baseline, baseline.nights >= config.recovery.minBaselineNights else { return nil }
+        let sd = max(baseline.sd, minSD)
+        return baseline.mean - sd...baseline.mean + sd
+    }
+
+    private func hrv(_ measure: HRVMeasure, _ usual: RecoveryBaselines) -> NightPart {
+        // The average and its deviation are of the logarithm.
+        let usual = range(usual.hrv(measure), minSD: config.recovery.minSDLnHRV)
+        return NightPart(
+            kind: .hrv(measure), value: measure == .rmssd ? lastNight?.rmssd : lastNight?.sdnn,
+            usual: usual.map { exp($0.lowerBound)...exp($0.upperBound) })
+    }
+
     /// HRV, sleeping heart rate and sleep.
     public var nightParts: [NightPart] {
         guard let nights else { return [] }
         let config = config.recovery
         let usual = RecoveryBaselines(for: today, nights: nights, config: config)
-        func range(_ baseline: Baseline?, minSD: Double) -> ClosedRange<Double>? {
-            guard let baseline, baseline.nights >= config.minBaselineNights else { return nil }
-            let sd = max(baseline.sd, minSD)
-            return baseline.mean - sd...baseline.mean + sd
-        }
-        func hrv(_ measure: HRVMeasure) -> NightPart {
-            // The average and its deviation are of the logarithm.
-            let usual = range(usual.hrv(measure), minSD: config.minSDLnHRV)
-            return NightPart(
-                kind: .hrv(measure), value: measure == .rmssd ? lastNight?.rmssd : lastNight?.sdnn,
-                usual: usual.map { exp($0.lowerBound)...exp($0.upperBound) })
-        }
         // The same one as in the score: the first that has both, or else the first that has one.
-        let measures = HRVMeasure.allCases.map(hrv)
+        let measures = HRVMeasure.allCases.map { hrv($0, usual) }
         return [
             measures.first { $0.value != nil && $0.usual != nil } ?? measures.first { $0.value != nil }
                 ?? measures.first { $0.usual != nil } ?? measures[0],
