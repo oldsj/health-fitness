@@ -143,7 +143,10 @@ final class LiftFilming {
     func cancelCountdown() {
         countdown?.cancel()
         countdown = nil
-        if case .countdown = phase { phase = .ready }
+        if case .countdown = phase {
+            phase = .ready
+            Task { await camera.lookAround(true) }
+        }
     }
 
     func record() {
@@ -151,6 +154,8 @@ final class LiftFilming {
         message = nil
         phase = .countdown(5)
         let start = ContinuousClock.now
+        // Five seconds before the recording, so that the change can't disturb its first frames.
+        Task { await camera.lookAround(false) }
         countdown = Task {
             for seconds in (1...5).reversed() {
                 guard !Task.isCancelled else { return }
