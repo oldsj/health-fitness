@@ -78,6 +78,8 @@ public struct NightImport: Sendable {
             let isMissing: Bool
             /// When the night was first read, or was last another one than before.
             var changedAt: Date
+            /// How many readings the night's HRV was made from. `nil` from an older version.
+            var hrvReadings: Int?
         }
 
         fileprivate mutating func add(_ found: NightReader.Found) {
@@ -103,6 +105,11 @@ public struct NightImport: Sendable {
             // A watch that was away from the phone brings all of a night late, and the heart rate after the sleep.
             let since = max(last.night.end, last.changedAt)
             return last.isMissing || now.timeIntervalSince(since) < NightImport.lateHours * 3_600
+        }
+
+        /// How many readings that day's HRV was made from, if it is the last night that was read.
+        public func hrvReadings(on day: LocalDate) -> Int? {
+            lastHeartRate.flatMap { $0.day == day ? $0.hrvReadings : nil }
         }
 
         /// Until then the usual isn't known, so the nights don't count yet.
@@ -274,15 +281,19 @@ struct NightReader {
             if let madeFrom, known?[day.text] == madeFrom, saved.contains(day) { continue }
             let time = DateInterval(start: night.start, end: night.readingsEnd)
             let heartRate = try await source.heartRate(during: time)
+            let beats = try await source.beats(during: time)
             let values = NightValues(
-                night: night, beats: try await source.beats(during: time),
+                night: night, beats: beats,
                 sdnn: try await source.sdnn(during: time), heartRate: heartRate, config: config)
             found.append(DailyMetric(values, timeZone: night.timeZone))
             result.madeFrom[day.text] = madeFrom
             if night.day == today {
                 result.lastHeartRate = .init(
                     day: today, night: time, readings: heartRate.count,
-                    isMissing: values.sleepingHeartRate == nil, changedAt: now)
+                    isMissing: values.sleepingHeartRate == nil, changedAt: now,
+                    hrvReadings: beats.count {
+                        $0.start >= night.start && $0.start <= night.readingsEnd && $0.rmssd(config) != nil
+                    })
             }
         }
 

@@ -9,6 +9,14 @@ struct RecoveryRows: View {
     @Environment(AppModel.self) private var model
     @Environment(\.openURL) private var openURL
 
+    /// A night with one or two readings says little.
+    private var fewReadings: String {
+        guard let count = model.local.health.nights?.hrvReadings(on: model.known.today),
+            (1...2).contains(count)
+        else { return "" }
+        return count == 1 ? " Last night it had only 1 reading." : " Last night it had only 2 readings."
+    }
+
     var body: some View {
         if let report = model.pick.facts.recovery {
             Section("Recovery") {
@@ -22,7 +30,18 @@ struct RecoveryRows: View {
             }
             Section {
                 ForEach(model.known.nightParts, id: \.kind) { part in
-                    PartRow(part: part, trend: part.kind.isHRV ? report.trend : nil)
+                    if part.kind.isHRV, let apples = model.known.appleHRV {
+                        PartRow(
+                            part: part, trend: report.trend,
+                            note: "From beat to beat. Your score uses this one." + fewReadings)
+                        PartRow(
+                            part: apples, name: "Apple's HRV",
+                            note: """
+                                The one to compare with Apple Health and other apps. Your score doesn't use it.
+                                """)
+                    } else {
+                        PartRow(part: part, trend: part.kind.isHRV ? report.trend : nil)
+                    }
                 }
                 LastSleep(nights: model.known.lastSleep, today: model.known.today)
             }
@@ -207,15 +226,18 @@ private struct NightsScreen: View {
 /// One of the three parts, on a track with the user's usual range.
 private struct PartRow: View {
     let part: NightPart
-    let trend: HRVTrend?
+    var trend: HRVTrend?
+    var name: String?
+    var note: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             LabeledContent {
                 Text(part.value.map(part.kind.text) ?? "Not known").font(.headline)
             } label: {
-                Text(part.kind.name).font(.headline).foregroundStyle(.mainText)
+                Text(name ?? part.kind.name).font(.headline).foregroundStyle(.mainText)
             }
+            if let note { Text(note).font(.subheadline).foregroundStyle(.quietText) }
             if let usual = part.usual {
                 if let value = part.value { Track(value: value, usual: usual) }
                 Text("Usually \(part.kind.text(usual))").font(.subheadline).foregroundStyle(.quietText)
