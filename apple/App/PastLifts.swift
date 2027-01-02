@@ -42,6 +42,12 @@ struct PastLiftScreen: View {
                             NavigationLink("Bar path and speed") { BarScreen(sets: barSets) }
                         }
                         WristRows(sets: wristSets, isMissing: isMissing)
+                    } footer: {
+                        if !wristSets.isEmpty {
+                            Text(
+                                "Measured at your wrist, and not yet checked against a camera. It changes nothing in your plan."
+                            )
+                        }
                     }
                 }
                 if let records = model.records, let note = records.note(on: id) {

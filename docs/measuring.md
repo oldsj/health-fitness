@@ -329,7 +329,7 @@ It may be kept, and synced to the user's own server once that is live. **Only fo
 - **Its home is the phone.** At most 200 MB there, which is about 1,000 sets or more, and 50 MB on the watch. The oldest goes first.
 - **One button deletes all of it** on both devices. What the watch sends later from before that is deleted as it arrives.
 - **Not in** the export, a device backup, a spreadsheet, a log or an answer to Claude.
-- **No speed yet.** The calculation isn't joined: `wristSpeed` in `apple/App/Bar/WristSpeed.swift` is its place.
+- **The speed is worked out on the phone** each time the page of the past lift is opened (`apple/App/Bar/WristSpeed.swift`), and isn't saved. So a better calculation also counts for earlier sets.
 
 ## The real tests
 

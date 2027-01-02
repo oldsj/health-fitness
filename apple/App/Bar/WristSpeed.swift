@@ -1,4 +1,5 @@
 import AppLogic
+import BarVideo
 import Design
 import Foundation
 import Observation
@@ -6,19 +7,34 @@ import Store
 import SwiftUI
 
 /// The speed of the bar in one set, from the watch on the wrist. Always rough.
-struct WristSpeed: Equatable, Sendable {
-    /// On the way up, over all reps, in meters per second.
-    let average: Double
-}
+nonisolated enum WristSpeed: Equatable, Sendable {
+    /// On the way up, over all reps that the watch saw, in meters per second. `slowdown`: how much slower the last one was
+    /// than the fastest, from 0 to 1.
+    case rough(average: Double, slowdown: Double, reps: Int)
+    /// Why there is no number, in plain words.
+    case noNumber(String)
 
-/// Works out the speed from the file of one set. `nil` if it gives no number.
-///
-/// The calculation isn't joined yet, so for now that is always so.
-///
-/// - Parameters:
-///   - motion: The file, as in `MotionFile`.
-///   - reps: As logged. They are only compared, and never change.
-nonisolated func wristSpeed(_ motion: Data, _ exercise: WristLift, reps: Int) -> WristSpeed? { nil }
+    /// - Parameters:
+    ///   - motion: The file, as in `MotionFile`.
+    ///   - logged: The reps that the user logged. They never change.
+    init(_ motion: Data, _ lift: WristLift, logged: Int) {
+        let exercise: WristExercise =
+            switch lift {
+            case .squat: .squat
+            case .benchPress: .benchPress
+            case .deadlift: .deadlift
+            }
+        do {
+            let set = try wristSpeed(file: motion, lift: exercise, logged: UInt32(clamping: logged))
+            let speeds = set.reps.map(\.averageSpeed)
+            self = .rough(
+                average: speeds.reduce(0, +) / Double(speeds.count), slowdown: set.slowdown,
+                reps: speeds.count)
+        } catch let error as BarError {
+            self = .noNumber(error.reason)
+        } catch { self = .noNumber("Something went wrong while measuring.") }
+    }
+}
 
 /// The motion that came from the watch. The phone is its home.
 @Observable @MainActor
@@ -47,7 +63,7 @@ final class WristMotionHome {
 
     nonisolated static func speed(of set: RecordID, _ exercise: WristLift, reps: Int) async -> WristSpeed? {
         await Task.detached(priority: .userInitiated) {
-            (try? Data(contentsOf: folder.file(of: set))).flatMap { wristSpeed($0, exercise, reps: reps) }
+            (try? Data(contentsOf: folder.file(of: set))).map { WristSpeed($0, exercise, logged: reps) }
         }.value
     }
 }
@@ -90,9 +106,16 @@ private struct WristRow: View {
     }
 
     private var words: String {
-        guard let speed else { return "Recorded by your watch. No speed from it yet." }
-        return
-            "Rough · \(speed.average.formatted(.number.precision(.fractionLength(2)))) m/s on average, going up"
+        switch speed {
+        case nil: return "Recorded by your watch"
+        case .noNumber(let reason): return "No speed. \(reason)"
+        case .rough(let average, let slowdown, let reps):
+            let speed = average.formatted(.number.precision(.fractionLength(2)))
+            let slower = slowdown.formatted(.percent.precision(.fractionLength(0)))
+            let last = slowdown < 0.005 ? "last rep the fastest" : "last rep \(slower) slower"
+            let count = reps == set.reps ? "" : ". The watch counted \(reps) reps."
+            return "Rough: \(speed) m/s going up, \(last)\(count)"
+        }
     }
 }
 

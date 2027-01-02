@@ -3,7 +3,7 @@ use crate::bar::{BarError, guarded};
 
 /// The lifts whose bar moves with the wrist.
 #[derive(uniffi::Enum)]
-pub enum WristLift {
+pub enum WristExercise {
     Squat,
     BenchPress,
     Deadlift,
@@ -40,13 +40,13 @@ pub struct WristSet {
 #[uniffi::export]
 pub fn wrist_speed(
     file: &[u8],
-    lift: WristLift,
+    lift: WristExercise,
     logged: Option<u32>,
 ) -> Result<WristSet, BarError> {
     let lift = match lift {
-        WristLift::Squat => bar::wrist::Lift::Squat,
-        WristLift::BenchPress => bar::wrist::Lift::BenchPress,
-        WristLift::Deadlift => bar::wrist::Lift::Deadlift,
+        WristExercise::Squat => bar::wrist::Lift::Squat,
+        WristExercise::BenchPress => bar::wrist::Lift::BenchPress,
+        WristExercise::Deadlift => bar::wrist::Lift::Deadlift,
     };
     guarded(|| {
         let set = bar::wrist::measure(file, lift, logged)?;
