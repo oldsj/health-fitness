@@ -20,9 +20,9 @@ impl fmt::Display for BarError {
 
 impl std::error::Error for BarError {}
 
-fn guarded<T>(work: impl FnOnce() -> Result<T, bar::Reason>) -> Result<T, BarError> {
+pub(crate) fn guarded<T>(work: impl FnOnce() -> Result<T, bar::Reason>) -> Result<T, BarError> {
     catch_unwind(AssertUnwindSafe(work))
-        .unwrap_or(Err("Something went wrong while measuring this clip."))
+        .unwrap_or(Err("Something went wrong while measuring."))
         .map_err(|reason| BarError::NoNumber {
             reason: reason.into(),
         })

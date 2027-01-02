@@ -261,7 +261,7 @@ Each rung is built only if the one below isn't good enough.
 
 The default for the lifts below, but not for the power clean, and built after the camera.
 
-The watch measures during sets logged on it, and the user does nothing else. The set is saved first, always. The speed appears on the rest screen a moment later: "0.46 m/s. Last rep 18% slower."
+The watch measures in every lift while it is worn, whichever device logs the sets, and the user does nothing else. The set is saved first, always. At first the speed is only on the page of the past lift, on the phone. Later it appears on the rest screen too, a moment after the set: "0.46 m/s. Last rep 18% slower."
 
 | Exercise | What studies show | At first |
 | --- | --- | --- |
@@ -273,7 +273,8 @@ The watch measures during sets logged on it, and the user does nothing else. The
 | **Pull-ups, dips, machines, dumbbells** | The wrist doesn't move with the weight, or each hand moves alone | Not measured |
 
 - **It needs a short stop at the top** (on the floor for a deadlift). Small errors add up, and each stop resets them. Sets without one are marked rough.
-- **Without a watch workout running, nothing is recorded.**
+- **Without a watch workout running, nothing is recorded.** Only the test copy, which has none, records as long as it is open.
+- **It is off until the user switches it on,** in Settings on the phone. What is kept of it is in [raw motion of lifts](#raw-motion-of-lifts).
 
 ### With the phone's camera
 
@@ -313,10 +314,22 @@ Phone on a tripod, about 3 m to the side, at the height of the middle of the lif
 - **In the phone app,** the recorder requires 240 frames a second. The lean and tilt at the start go into the math. The app deletes the recording as soon as it is measured, refused or canceled, or when the person leaves. A picked video stays in Photos and isn't copied. Saving the numbers comes later: see [what one saved set holds](#what-one-saved-bar-set-holds).
 - **Deleted when you leave the result** in the test app, or sooner if you tap Delete or Save to Photos. Anything left over from a crash is deleted at the next start.
 - **Keeping it** puts it in the user's own Photos. The app says that Photos may copy it to iCloud. It keeps no copy.
-- **Never in sync, a backup, the export file or a log.** Only numbers are stored.
+- **Video is never in sync, a backup, the export file or a log.** Only numbers are stored.
 - **Filmed without sound,** so the app never asks for the microphone. It asks for the camera at the first use.
-- **Raw motion from the watch** is deleted once the set's speed is worked out, or at the end of the workout.
+- **Raw motion from the watch** is deleted once it was used, and never synced, except that of lifts, below.
 - **Training on one's own clips** is a separate choice, off by default, with its own screen. It copies the chosen clips and their two frame numbers to the user's own computer, and nowhere else. They never go into the repo. **A model trained on them is personal too** and stays out of the repo, in a folder that git ignores.
+
+### Raw motion of lifts
+
+It may be kept, and synced to the user's own server once that is live. **Only for the speed of the bar,** and only after the user switched it on. Decided by the owner on January 2, 2027, so that a better calculation can be used on earlier sets too. Video and all other health data keep their rules.
+
+- **The switch** is "Bar speed from your watch" in Settings, off at first. It says what is recorded and what for, and that it isn't sent to a server yet.
+- **Recorded** in every lift that the watch measures, whichever device started it or logs the sets.
+- **Kept** are only the sets of squats, bench presses and deadlifts with a barbell, [cut out by their time](architecture.md#one-lift-on-the-phone-and-the-watch). Everything between them goes once the lift is over, and so does a lift without sets. No other exercise, and never the power clean.
+- **Its home is the phone.** At most 200 MB there, which is about 1,000 sets or more, and 50 MB on the watch. The oldest goes first.
+- **One button deletes all of it** on both devices. What the watch sends later from before that is deleted as it arrives.
+- **Not in** the export, a device backup, a spreadsheet, a log or an answer to Claude.
+- **The speed is worked out on the phone** each time the page of the past lift is opened (`apple/App/Bar/WristSpeed.swift`), and isn't saved. So a better calculation also counts for earlier sets.
 
 ## The real tests
 
@@ -335,7 +348,7 @@ Done in the test app. The pass marks are judgment, set before anyone has measure
 
 ## 31. The math
 
-**The camera's part is built for the power clean and for lifts that are lowered first,** in Rust: [`core/crates/bar`](#one-version-for-the-mac-and-the-phone). The rest is still to come: jumps, the watch, and both together.
+**The camera's part is built for the power clean and for lifts that are lowered first,** in Rust: [`core/crates/bar`](#one-version-for-the-mac-and-the-phone). **The watch's part is built too,** in the same crate: [what it does](#the-watchs-part). Jumps, and both together, are still to come.
 
 A package of its own, `packages/Measure`: pure Swift, no dependencies, builds on Linux, reads no clock. Input is numbers with times. It never sees a video, a sensor or a device. Each piece has a function that makes invented signals and one that measures them, so a test compares the two. Same seed, same signal.
 
@@ -383,6 +396,43 @@ The pass mark is the error that 95 of 100 reps stay under, in m/s, over at least
 - **Known weak spot:** in about 1 set in 50 the trial version took a slow part of a rep for a stop and lost the whole set. When the stops don't fit a sensible set, the answer is "rough" or nothing.
 - **Passing here proves the math, not the method.** Real wrists and gyms are M1 to M7.
 
+#### The watch's part
+
+`core/crates/bar/src/wrist.rs` measures squats, bench presses and deadlifts from the motion of one set, and gives the reps or one plain reason. Each rep has the time, the distance, and the average and peak speed of its way up. The set has the slowdown and why it is rough, which it always is. The number of logged reps changes nothing but a remark: "The watch counted 4 reps, and you logged 5." Swift calls `wristSpeed(file:lift:logged:)`.
+
+**The file, version 1.** One for each set, little endian. It doesn't say which exercise, weight or reps: those are found by the set's ID, which is the file's name.
+
+| Bytes | What |
+| --- | --- |
+| 0 to 3 | `LMO1` |
+| 4 to 5 | Samples a second asked for, 100 |
+| 6 to 7 | Zero |
+| 8 to 15 | Time of the first sample, in microseconds since 1970 UTC, with a sign |
+| Then 16 for each sample | Microseconds since the first sample (4, no sign). Acceleration without gravity, three times 2 bytes in 1/2048 g. Gravity, three times 2 bytes in 1/16384 g |
+
+- **Which way is up.** Core Motion reads 1 g downward at rest and nothing in free fall, so its acceleration points against the real one. Its part along gravity is therefore up. **Check this with the first real recording:** if it is wrong, squats get no number.
+- **Stops are guesses at first.** A bar that moves evenly looks as still as one at rest. So every pair of possible stops is tried. Between two real ones, speed and height come out near zero by themselves, and there is exactly one way down and up. The row of stops with the most such reps and the smallest corrections wins.
+- **What the sensor reads at rest** is taken from other still moments within 10 s in which the watch was held the same way.
+- **A deadlift is measured from the floor to the stop at the top,** if there is one, because a bar that hits the floor is too quick for the sensor. So the last rep may be dropped.
+- **No number, but a reason:** a damaged file, more than 0.05 s missing within or up to 15 s before the set, reps without a stop before, between or after the others, distances that don't fit the lift (squat and deadlift 25 to 100 cm, bench press 15 to 70), and fewer than two reps.
+- **A wrist that turns more than 40 degrees** isn't holding the bar. That keeps out most of what hands do between sets.
+
+**Measured with invented sets,** 300 reps of each lift for each line, after up to half a minute of walking and arm movements. The errors are what 95 of 100 stay under, for the worst of the three lifts. No rep was missed or invented, and no set refused.
+
+| | Average speed, m/s | Slowdown, in points |
+| --- | --- | --- |
+| **V1**, no errors | 0.012 | 1 |
+| **V2**, usual | 0.009 | 2 |
+| **V3**, wrist moves 3 cm | 0.024 | 2 |
+| **V4**, steady error 0.15 | 0.009 | 2 |
+| **V4**, noise 0.15 | 0.012 | 4 |
+| Usual, and the body sways by 1 cm each way | 0.025 | 8 |
+
+- **Where it gets worse.** Swaying by 2 cm: 0.045, and 24 of 180 sets had reps missing or no number, most of them bench presses. A way up of 3 s at an even speed: up to 0.05 off, in a deadlift 0.07, and 0.1 with a hard landing.
+- **V7, hardly a stop.** With no stop at the top, none of 180 sets got a number. With 0.1 s about 1 in 16 did, and with 0.2 s about 2 in 3. Those numbers were within 0.04 in all sets but one, but about 1 in 10 of the sets had reps missing, with the remark.
+- **V10, nothing there.** In 300 stretches of 90 s of walking and arm movements no squat or bench press was invented, and one pair of deadlifts was.
+- **Not tried, because only real wrists can show it:** how still a lifter really stands under a heavy bar, how the watch's own filter handles a hard landing, and standing up between deadlifts without the bar, which can look like a rep.
+
 ## For builders
 
 ```sql
@@ -402,8 +452,9 @@ speed_fit (id, exercise_id, slope_milli, offset_mm_s, reps, made_on, method_vers
 
 - **Three new kinds, each in its own migration** when its step is built. The lift log and `workout` don't change.
 - **Watch motion:** [`CMBatchedSensorManager`](https://developer.apple.com/documentation/coremotion/cmbatchedsensormanager) gives motion 200 times a second on Series 8 and Ultra, only during a workout session. For newer models, ask `isDeviceMotionSupported`. On the others `CMMotionManager` gives up to 100, which was as good on invented sets. Read the real rate from the sensor.
-- **After the set is on disk,** never before: motion from the end of the rest to the tap, at most 3 minutes, is worked out in the background. The [100 ms](architecture.md#speed-requirements) for saving a set don't move.
-- **With the camera:** the watch sends the set's motion to the phone after the set. If it doesn't arrive before the next set, the camera's own number stands.
+- **The app uses `CMMotionManager` at 100 a second,** so that every watch gives the same. Each set is [one file](../apple/AppLogic/Sources/AppLogic/MotionFile.swift), named by its ID: a header of 16 bytes and 16 bytes for each sample, so at most 200 KB.
+- **After the set is on disk,** never before: motion is cut and worked out in the background, once the lift is over. The [100 ms](architecture.md#speed-requirements) for saving a set don't move.
+- **With the camera:** the watch sends the motion of its sets to the phone after the lift. Until it arrives, the camera's own number stands.
 - **Frame times** come from the capture session's [clock](https://developer.apple.com/documentation/avfoundation/avcapturesession/synchronizationclock).
 - **Video files** go to the app's temporary folder, are left out of backups and have full file protection. Deleting one doesn't depend on the result being saved.
 - **Vision** has [body points](https://developer.apple.com/documentation/vision/detecting-human-body-poses-in-images) down to the ankle and an object tracker. For any other model, check the license of the model *and* of its training pictures.

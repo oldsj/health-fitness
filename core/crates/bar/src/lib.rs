@@ -2,7 +2,7 @@
 //!
 //! It takes one frame at a time and keeps only the edges it found, never the picture, so a long clip at 240 frames a second
 //! fits into a phone's memory. Reading the video is the caller's part: AVFoundation on the phone, ffmpeg on a Mac.
-//! It logs nothing. What the numbers mean and what they need is in docs/measuring.md.
+//! `wrist` is the exception: it reads the motion of a watch. It logs nothing. What the numbers mean and what they need is in docs/measuring.md.
 
 pub mod clean;
 mod clip;
@@ -11,6 +11,7 @@ pub mod lowered;
 mod plate;
 pub mod sight;
 mod track;
+pub mod wrist;
 
 pub use clip::{Circle, Clip, Frame, Layout, Picture, Set, Setup, Side};
 

@@ -64,7 +64,8 @@ Never drop or weaken a test that guards one of these:
 - pain stops, the distance cap, and "unknown is not zero"
 - lost or doubled sets
 - the limits on losing weight, and weight staying on the phone
-- video and raw motion being deleted, and never synced
+- video and the raw motion of anything but a lift being deleted, and never synced
+- [raw motion of lifts](docs/measuring.md#raw-motion-of-lifts): recorded only while it is switched on, all of it deleted with one button, and never in the way of a set
 - export, import, upgrade and restore
 - sign-in and deletion
 - the personal-data check

@@ -4,5 +4,6 @@
 mod bar;
 mod listed;
 mod week;
+mod wrist;
 
 uniffi::setup_scaffolding!();
