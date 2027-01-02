@@ -11,7 +11,7 @@ Read your step in [docs/plan.md](docs/plan.md) before you start. What the app is
 ## Commands
 
 - `make setup` once per clone. It installs the server's packages and the pre-push hook, which covers every worktree.
-- While you work, build what you changed and run only its own tests: `swift test --filter`, or one part of `make help`.
+- While you work, build what you changed and run only its own tests: `swift test -Xswiftc -O --filter`, or one part of `make help`.
 - CI runs everything on the pull request, so don't run it here too. Only while the repo is private, or when CI can't start: `make check-mac` once before the merge.
 - `make check-text FILE=path` before posting a pull request title, description or screenshot. Without `FILE` it reads stdin.
 - `make check-history` checks every commit on the branch.

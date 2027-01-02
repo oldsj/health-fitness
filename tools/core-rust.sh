@@ -9,7 +9,8 @@ RUST_CASES=$PWD/core/target/cases
 export RUST_CASES
 rm -rf "$RUST_CASES"
 mkdir -p "$RUST_CASES"
-swift test --package-path packages/Core --filter CasesForRust
+# The same flag as in the Makefile, or everything builds again.
+swift test -Xswiftc -O --package-path packages/Core --filter CasesForRust
 
 # From core, so that rustup uses its pinned toolchain.
 cd core
