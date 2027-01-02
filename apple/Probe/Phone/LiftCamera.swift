@@ -22,9 +22,15 @@ actor LiftCamera {
 
     private let require240: Bool
 
-    init(require240: Bool) {
+    /// Looks at the picture now and then until the recording starts, if somebody wants to know what it shows.
+    private let looker: LiftLooker?
+
+    init(require240: Bool, look: LiftLook? = nil) {
         self.require240 = require240
+        looker = look.map(LiftLooker.init)
     }
+
+    nonisolated var hints: AsyncStream<LiftHint>? { looker?.hints }
 
     nonisolated let preview = LiftPreview()
     private var session: AVCaptureSession { preview.session }
@@ -36,6 +42,7 @@ actor LiftCamera {
         if session.inputs.isEmpty {
             try configure()
         }
+        lookAround(true)
         if !session.isRunning { session.startRunning() }
         guard session.isRunning, let input = session.inputs.first as? AVCaptureDeviceInput else {
             throw Problem.unavailable
@@ -60,11 +67,32 @@ actor LiftCamera {
             else { throw Problem.unavailable }
             video.videoRotationAngle = 90
             if video.isVideoStabilizationSupported { video.preferredVideoStabilizationMode = .off }
+            addLooker()
         } catch {
             if !session.outputs.isEmpty { session.removeOutput(output) }
             session.removeInput(input)
             throw error
         }
+    }
+
+    /// Only an extra: where it doesn't fit beside the recording, there is none.
+    private func addLooker() {
+        guard let looker, session.canAddOutput(looker.output) else { return }
+        session.addOutput(looker.output)
+        // As it comes, because turning each frame into another format would be a lot of work at 240 a second.
+        let format = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
+        if looker.output.availableVideoPixelFormatTypes.contains(format), session.hardwareCost <= 1 {
+            looker.output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: format]
+        } else {
+            session.removeOutput(looker.output)
+        }
+    }
+
+    /// Off before a recording starts, so that nothing takes time from its frames.
+    func lookAround(_ isOn: Bool) {
+        guard let connection = looker?.output.connection(with: .video), connection.isEnabled != isOn
+        else { return }
+        connection.isEnabled = isOn
     }
 
     private func setRate(_ device: AVCaptureDevice) throws {
@@ -98,6 +126,7 @@ actor LiftCamera {
         guard session.isRunning, !session.isInterrupted, !output.isRecording else {
             throw Problem.unavailable
         }
+        lookAround(false)
         let url = try LiftClips().newMovie()
         let (events, continuation) = AsyncStream.makeStream(of: MovieEvent.self)
         let delegate = MovieDelegate(continuation)
@@ -137,6 +166,42 @@ actor LiftCamera {
         }
         guard count > 0, reader.status == .completed else { throw Problem.unavailable }
         return Double(count) / duration
+    }
+}
+
+/// What the picture shows before a set, in words.
+struct LiftHint: Equatable, Sendable {
+    let text: String
+    let isGood: Bool
+}
+
+/// Called on a queue of its own, and keeps nothing of the picture.
+typealias LiftLook = @Sendable (CVPixelBuffer) -> LiftHint?
+
+/// Two frames a second are enough to stand a phone up by.
+private final class LiftLooker: NSObject, AVCaptureVideoDataOutputSampleBufferDelegate, @unchecked Sendable {
+    let output = AVCaptureVideoDataOutput()
+    let hints: AsyncStream<LiftHint>
+    private let found: AsyncStream<LiftHint>.Continuation
+    private let look: LiftLook
+    /// Only used on the queue.
+    private var last = CMTime.negativeInfinity
+
+    init(_ look: @escaping LiftLook) {
+        self.look = look
+        (hints, found) = AsyncStream.makeStream(bufferingPolicy: .bufferingNewest(1))
+        super.init()
+        output.alwaysDiscardsLateVideoFrames = true
+        output.setSampleBufferDelegate(self, queue: DispatchQueue(label: "look", qos: .utility))
+    }
+
+    func captureOutput(
+        _ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection
+    ) {
+        let time = sample.presentationTimeStamp
+        guard !last.isNumeric || (time - last).seconds >= 0.5, let image = sample.imageBuffer else { return }
+        last = time
+        if let hint = look(image) { found.yield(hint) }
     }
 }
 

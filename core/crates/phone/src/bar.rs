@@ -219,6 +219,44 @@ pub fn check_bar_times(times: Vec<f64>) -> Result<(), BarError> {
     guarded(|| bar::cadence(&times).map(|_| ()))
 }
 
+/// What a frame of the camera shows before a set is filmed.
+#[derive(uniffi::Enum)]
+pub enum BarSight {
+    Plate,
+    TooClose,
+    TooFar,
+    TooDark,
+    /// Strong light, and no plate to be seen.
+    Glare,
+    Nothing,
+}
+
+/// Looks for the plate in one frame of an upright phone: how bright each pixel is, and a color for each block of four, in
+/// the range of video. It is only read during this call.
+#[uniffi::export]
+pub fn bar_sight(
+    bright: &[u8],
+    bright_row: u32,
+    color: &[u8],
+    color_row: u32,
+    width: u32,
+    height: u32,
+) -> Result<BarSight, BarError> {
+    guarded(|| {
+        let [bright_row, color_row, width, height] =
+            [bright_row, color_row, width, height].map(|n| n as usize);
+        let seen = bar::sight::look_at_camera(bright, bright_row, color, color_row, width, height)?;
+        Ok(match seen {
+            bar::sight::Sight::Plate => BarSight::Plate,
+            bar::sight::Sight::TooClose => BarSight::TooClose,
+            bar::sight::Sight::TooFar => BarSight::TooFar,
+            bar::sight::Sight::TooDark => BarSight::TooDark,
+            bar::sight::Sight::Glare => BarSight::Glare,
+            bar::sight::Sight::Nothing => BarSight::Nothing,
+        })
+    })
+}
+
 /// A clip, frame by frame. It keeps the edges of plates and never a picture.
 #[derive(uniffi::Object)]
 pub struct BarClip {

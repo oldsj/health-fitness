@@ -1,5 +1,8 @@
 //! A black plate, drawn straight into the frames: found by its edge, or not at all.
-use bar::{Clip, Layout, Picture, Reason, Set, Setup, lowered};
+use bar::{
+    Clip, Layout, Picture, Reason, Set, Setup, lowered,
+    sight::{self, Sight},
+};
 
 const W: usize = 270;
 const H: usize = 480;
@@ -65,4 +68,23 @@ fn a_ring_is_no_plate() {
     for ring in [WHITE, ORANGE] {
         assert!(film(32, ring).unwrap_err().contains("Only a ring"));
     }
+}
+
+/// What the phone says before the set. An open door over half of a dark room hides half of a black plate.
+#[test]
+fn the_camera_sees_what_is_in_the_way() {
+    let look = |left: u8, right: u8, radius: f64| {
+        let mut pixels = Vec::new();
+        for i in 0..W * H {
+            let (x, y) = ((i % W) as f64 - 130., (i / W) as f64 - 200.);
+            let back = if x < 0. { left } else { right };
+            pixels.extend([if x.hypot(y) < radius { 24 } else { back }; 3]);
+        }
+        sight::look(&Picture::new(&pixels, W, H, W * 3, Layout::Rgb).unwrap()).unwrap()
+    };
+    assert_eq!(look(140, 140, 36.), Sight::Plate);
+    assert_eq!(look(255, 255, 36.), Sight::Plate);
+    assert_eq!(look(24, 255, 36.), Sight::Glare);
+    assert_eq!(look(24, 24, 36.), Sight::TooDark);
+    assert_eq!(look(140, 140, 70.), Sight::TooClose);
 }

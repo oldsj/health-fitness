@@ -133,7 +133,7 @@ Color can't show a black plate, nor any plate with strong light behind it. So ea
 In the test app, **Film a lift** shows the level and guides. Record gives you five seconds to get to the bar. Stop shows the angles, the largest change and the average number of frames recorded per second. The numbers stay on this screen after you delete the video. Tracking the plate and correcting the path come in [step 35](plan.md#measuring-steps-50-51-and-31-to-37).
 
 - **A live level** from the phone's motion sensors, for both ways it can be off: tilted up or down, and leaning to a side. Each shows its degrees and which way to turn. **Green** is a lean within 1 degree and a tilt within 5. Green always comes with a word or a sign too, not only the color.
-- **The plate check:** a circle shows where the plate goes, and a line marks room for the bar at the top. Once the app can find the plate, it will say "Move back" if the plate or the top of the lift won't fit, and "Turn to the side of the bar" if the plate looks narrow.
+- **The plate check:** a circle shows where the plate goes, and a line marks room for the bar at the top. A line below says [what the app sees](#what-makes-a-video-work). It doesn't know yet whether the top of the lift will fit.
 - **It only advises.** Filming starts without green, and the result says what was off.
 - **The angles belong to each clip's numbers:** tilt and lean at the start, and the largest change until the end. If the phone was bumped by more than 1 degree, the clip is marked rough. The test app shows them until you leave the result. From step 35 on they are saved, and stay when the video is deleted.
 
@@ -150,6 +150,23 @@ In the test app, **Film a lift** shows the level and guides. Record gives you fi
 - **The level can't see whether the phone is side-on.** Only the plate shows that, and weakly: turned by 10 degrees it looks 1.5% narrower, by 15 degrees 3.4%. So the check catches about 15 degrees and more, and a line on the floor helps better.
 - **For a video from another app** the angles are missing. Tilt can be worked out from the plate, which looks smaller at one end of the lift. Lean can't, so toward and away stay rough.
 - **To find out on a real phone:** how exact the sensors are when the phone is upright (against a spirit level), and whether the camera's own stabilizing turns the picture. If it does, it has to be off.
+
+### What makes a video work
+
+Tried in January 2027 with drawn lifts in drawn garages and rooms, on a Mac. It decided which tips the app gives, in this order. A real phone hasn't confirmed it yet.
+
+| What | What it did | In the app |
+| --- | --- | --- |
+| **A plate smaller than 45 cm** | The only mistake that gives wrong numbers without a warning. At 42 cm distances are 7% too high, at 40 cm 12%, at 35 cm 28% | First tip |
+| **Not from the side** | 10 degrees cost 0.3 cm. From 15 on it is refused | First tip, and "Turn its flat side to the phone" |
+| **A black plate that moves between a bright and a dark background,** such as a half-open garage door | It is lost, and there is no number. A door that fills the whole background is fine, and so were colored plates | Second tip |
+| **A black plate before something as dark, or hardly any light** | No number | Second tip, and "Too dark" |
+| **Somebody walks past, or the plate leaves the picture** | No number | Third tip |
+| **Distance** | The same from 1.5 to 6 m. At 8 m a black plate is too small | "Too close" and "Too far" |
+| **60, 120 or 240 frames, a slower shutter** | No difference for slow lifts | No tip |
+| **A ruler in the picture** | Nothing reads it. The plate is the ruler | No tip |
+
+**While the phone is being set up,** the app looks at two frames a second and says whether it sees the plate, or what is in the way. It says it only after seeing the same twice, and keeps nothing of those frames. It stops when the countdown starts. Where a camera can't do both, there is no such line, and filming works as before. It only advises, and its limits for "too dark" and "bright light" are guesses until real phones have tried it. The code is in `core/crates/bar/src/sight.rs`.
 
 ### Tests
 
@@ -171,7 +188,7 @@ For the owner, 10 minutes at most, with an app from TestFlight or the Mac. It sh
 **You need** a bar with a **full-size plate, 45 cm across**, on the side you film. Smaller plates give wrong numbers without a warning. Take a light weight, no more than a warm-up. Stop if anything hurts.
 
 1. **Set up (3 minutes).** Stand the phone upright on something steady, 3 to 4 m to the side of the bar, at hip height and square to the plate. Good light, and nothing between the phone and the plate.
-2. **Film in the app (3 minutes).** In the Lift tab, under "Past lifts", open one with a power clean, squat or bench press, then "Bar path and speed". Choose a set of the exercise you will film. Nothing is saved, so any set will do. Tap "Film a set", allow the camera, turn the phone until it says "Level", put the plate in the circle, and tap Record. You have five seconds to get to the bar. Do 2 or 3 reps. For a clean the bar rests on the floor before each rep. For a squat or bench press, hold it still for a second before the first one. Then tap Stop, and keep the app open while it measures.
+2. **Film in the app (3 minutes).** In the Lift tab, under "Past lifts", open one with a power clean, squat or bench press, then "Bar path and speed". The [test copy](architecture.md#the-test-copy-beside-it) has invented ones to open. Choose a set of the exercise you will film. Nothing is saved, so any set will do. Tap "Film a set", allow the camera, turn the phone until it says "Level", put the plate in the circle, and tap Record. You have five seconds to get to the bar. Do 2 or 3 reps. For a clean the bar rests on the floor before each rep. For a squat or bench press, hold it still for a second before the first one. Then tap Stop, and keep the app open while it measures.
 3. **Check the plate (1 minute).** On the result, tap "Check the plate". The circle should sit on the rim.
 4. **Pick a video (3 minutes).** Use one that the phone's Camera app filmed in slow motion at 240 frames a second, from the side, of the same kind of lift. If there is none, film 2 reps that way now. Go back, tap "Pick a video", choose it, and allow access to that video or to all. Don't edit it first. Check the plate again.
 

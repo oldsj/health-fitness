@@ -1,3 +1,4 @@
+import BarVideo
 import Design
 import LiftFilm
 import PhotosUI
@@ -7,6 +8,9 @@ struct BarScreen: View {
     let sets: [LoggedBarSet]
     @State private var chosen: LoggedBarSet?
     @State private var request: BarRequest?
+    /// The tips come by themselves once, before the first recording.
+    @AppStorage("filmTips") private var knowsTips = false
+    @State private var tips: FilmTips.Reason?
 
     init(sets: [LoggedBarSet]) {
         self.sets = sets
@@ -29,7 +33,9 @@ struct BarScreen: View {
                 VStack(alignment: .leading, spacing: 8) {
                     Text("Bar path and speed").font(.title.bold())
                     Text("See how the bar moved on each rep.").foregroundStyle(.quietText)
-                    VideoButtons { request = $0 }.padding(.top, 12).disabled(chosen == nil)
+                    VideoButtons(start: start).padding(.top, 12).disabled(chosen == nil)
+                    Button("How to film a set") { tips = .asked }
+                        .buttonStyle(TextButton()).frame(minHeight: 44)
                     Text(
                         chosen == nil
                             ? "Choose the set first."
@@ -47,6 +53,16 @@ struct BarScreen: View {
         .navigationDestination(item: $request) {
             BarAttempt(sets: sets, chosen: $chosen, request: $0)
         }
+        .sheet(item: $tips) { reason in
+            FilmTips(reason: reason) {
+                (knowsTips, tips) = (true, nil)
+                if reason == .first { request = .film }
+            }
+        }
+    }
+
+    private func start(_ next: BarRequest) {
+        if next == .film, !knowsTips { tips = .first } else { request = next }
     }
 }
 
@@ -136,6 +152,7 @@ private struct BarAttempt: View {
     @Binding var chosen: LoggedBarSet?
     @State var request: BarRequest
     @State private var result: Outcome?
+    @State private var tips: FilmTips.Reason?
     @Environment(\.openURL) private var openURL
 
     private enum Outcome {
@@ -240,12 +257,15 @@ private struct BarAttempt: View {
                         .buttonStyle(TextButton())
                     }
                     if chosen != nil { VideoButtons { restart($0) } }
+                    Button("How to film a set") { tips = .asked }
+                        .buttonStyle(TextButton()).frame(minHeight: 44)
                 }
             }
             .frame(maxHeight: .infinity)
             BarFooter(start: restart)
         }
         .navigationTitle("Bar path")
+        .sheet(item: $tips) { FilmTips(reason: $0) { tips = nil } }
     }
 
     private var isUnclearExample: Bool {
@@ -274,12 +294,27 @@ private struct BarAttempt: View {
 #endif
 
 private struct Filming<Result: View>: View {
-    @State private var film = LiftFilming(require240: true)
+    @State private var film = LiftFilming(require240: true, look: { BarVideo.sight(in: $0)?.hint })
     @ViewBuilder let result: (LiftFilming) -> Result
 
     var body: some View {
         LiftRecorder(film: film) { result(film) }
             .navigationTitle(film.phase == .result ? "Bar path" : "Film a set")
+    }
+}
+
+extension BarSight {
+    fileprivate var hint: LiftHint {
+        switch self {
+        case .plate: LiftHint(text: "The plate is in view", isGood: true)
+        case .tooClose: LiftHint(text: "Too close. Move the phone back", isGood: false)
+        case .tooFar: LiftHint(text: "Too far. Move the phone closer", isGood: false)
+        case .tooDark: LiftHint(text: "Too dark. Turn on more light", isGood: false)
+        case .glare:
+            LiftHint(text: "Bright light hides the plate. Close the door, or turn around", isGood: false)
+        case .nothing:
+            LiftHint(text: "No plate yet. Turn its flat side to the phone", isGood: false)
+        }
     }
 }
 

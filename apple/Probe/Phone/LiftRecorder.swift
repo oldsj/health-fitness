@@ -52,6 +52,7 @@ struct LiftRecorder<Result: View>: View {
         .task(id: live) {
             if live { await film.watchLevel() }
         }
+        .task { await film.watchPicture() }
         .task(id: live && film.phase == .waiting) {
             if live && film.phase == .waiting { await film.open() }
         }
@@ -105,6 +106,12 @@ struct LiftRecorder<Result: View>: View {
                 Text("Plate in the circle, bar below the line.")
                     .font(.subheadline)
                     .accessibilityHidden(true)
+                if let hint = film.hint, film.phase != .recording {
+                    let sign = hint.isGood ? "checkmark.circle.fill" : "lightbulb.max"
+                    Label(hint.text, systemImage: sign)
+                        .font(.headline)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
         }
     }

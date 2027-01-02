@@ -1,7 +1,7 @@
 //! A clip, frame by frame.
 use crate::{Point, Reason, Sample, cadence, clean, dark, lowered, plate, track};
 
-const UNREADABLE: Reason = "Could not read the video.";
+pub(crate) const UNREADABLE: Reason = "Could not read the video.";
 /// The longest side of a frame. The steps for finding an edge are made for pictures up to this size.
 const LARGEST: usize = 960;
 /// Two minutes at 240 frames a second. With four plates in each, their edges take about 200 MB.
