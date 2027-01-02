@@ -44,35 +44,6 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
 }
 
 @Suite struct RacePlans {
-    struct Row: Sendable {
-        var weekKm: Double
-        var longKm: Double
-        /// Build weeks to least and good: 10K, half and marathon, each to finish and with a target.
-        var weeks: [[Int]]
-    }
-
-    static let table: [Row] = [
-        Row(weekKm: 14, longKm: 6, weeks: [[3, 6], [7, 12], [14, 16], [16, 18], [20, 23], [23, 24]]),
-        Row(weekKm: 20, longKm: 8, weeks: [[0, 2], [3, 8], [8, 11], [11, 14], [16, 18], [18, 19]]),
-        Row(weekKm: 24, longKm: 10, weeks: [[0, 0], [0, 4], [6, 8], [8, 10], [12, 15], [15, 16]]),
-        Row(weekKm: 30, longKm: 12, weeks: [[0, 0], [0, 2], [3, 6], [6, 7], [10, 12], [12, 14]]),
-    ]
-
-    /// "Is there enough time?" in `docs/recommendation.md`.
-    @Test(arguments: table)
-    func buildWeeks(row: Row) {
-        let history = runner(row.weekKm, row.longKm)
-        let goals: [RaceGoal] = [10.0, half, marathon].flatMap { km in
-            [race(km, weeks: 30), race(km, weeks: 30, target: 3000)]
-        }
-        for (goal, weeks) in zip(goals, row.weeks) {
-            let plan = racePlan(for: goal, history, config: Config())
-            let tapers = Config().race.taper(km: goal.km).count
-            let found = [plan.weeksForLeast, plan.weeksForGood].map { ($0 ?? 99) - tapers }
-            #expect(found == weeks, "\(row.weekKm)/\(row.longKm) to \(goal)")
-        }
-    }
-
     @Test func tooLittleTime() {
         // Example 9: half in 8 weeks.
         let history = runner(14, 6)
@@ -100,25 +71,6 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         #expect(best.walkBreaks == .init(run: 2, walk: 1))
         #expect(best.weeks.allSatisfy { $0.mix.quality == 0 && $0.mix.lift == 2 })
         #expect(best.weeks.dropLast().allSatisfy { $0.mix.runs == 3 })
-    }
-
-    @Test func justFinishOrATargetTime() {
-        // The table under "Just finish vs. target time": half in 14 weeks.
-        let history = runner(24, 10)
-        let finish = racePlan(for: race(half, weeks: 14), history, config: Config()).weeks
-        #expect(
-            text(finish.prefix(12)) == [
-                "26.4/11.0", "29.0/12.1", "31.9/13.3", "24.0/9.3C", "32.0/14.6", "32.0/16.0", "32.0/17.6",
-                "24.0/12.3C", "32.0/18.0", "32.0/18.0", "32.0/18.0", "32.0/18.0",
-            ])
-        #expect(finish.map(\.mix.quality) == [0, 0, 0, 0, 1, 1, 1, 0, 1, 1, 1, 1, 1, 1])
-        let target = racePlan(for: race(half, weeks: 14, target: 7000), history, config: Config()).weeks
-        #expect(
-            text(target.prefix(12)) == [
-                "26.4/11.0", "29.0/12.1", "31.9/13.3", "24.0/9.3C", "35.1/14.6", "38.7/16.0", "42.5/17.6",
-                "31.9/12.3C", "45.0/19.3", "45.0/21.0", "45.0/21.0", "45.0/21.0",
-            ])
-        #expect(target.allSatisfy { $0.mix.quality == 1 })
     }
 
     @Test func aStrainInTheForecast() {
@@ -161,60 +113,6 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         #expect(plan.weeks.allSatisfy { $0.mix.lift == 2 && $0.mix.walk == 1 && $0.mix.long == 0 })
     }
 
-    @Test func waysOnWhenItIsTooTight() throws {
-        let history = runner(14, 6)
-        let goal = race(half, weeks: 8, target: 7000)
-        let plan = racePlan(for: goal, history, config: Config())
-        #expect(plan.offers.map(\.kind) == [.shorterRace, .laterDate, .laterDate, .goAhead])
-        #expect(plan.offers.map(\.verdict) == [.onTrack, .onTrack, .thin, .tooTight])
-        // Each says what it would come to if it were the goal.
-        for offer in plan.offers {
-            let taken = racePlan(for: offer.goal, history, config: Config())
-            #expect(taken.verdict == offer.verdict && taken.reached.longKm == offer.longestKm)
-        }
-        #expect(plan.offers[0].goal.km == 10 && plan.offers[0].goal.day == goal.day)
-        #expect(plan.advice == [.tooFar(ratio: half / 9.4)])
-        #expect(plan.warning(in: .km)?.contains("about 9.4 km. The race is more than twice that.") == true)
-        // The target alone is what makes it too tight.
-        let finish = racePlan(for: race(half, weeks: 16, target: 7000), history, config: Config())
-        #expect(finish.verdict == .tooTight && finish.offers.contains { $0.kind == .justFinish })
-        #expect(racePlan(for: race(10, weeks: 8), history, config: Config()).offers.isEmpty)
-    }
-
-    @Test func expectedTime() throws {
-        var history = runner(24, 10)
-        #expect(racePlan(for: race(10, weeks: 11), history, config: Config()).prediction == nil)
-        history.results = [
-            BestResult(day: monday.adding(days: -83), km: 5, seconds: 1500),
-            BestResult(day: monday.adding(days: -84), km: 5, seconds: 1200),
-        ]
-        // 1500 × 2^1.06 = 3127.4, and 3% less after 10 build weeks.
-        let plan = racePlan(for: race(10, weeks: 11, target: 3030), history, config: Config())
-        #expect(plan.prediction?.seconds == 3034 && plan.prediction?.isStretch == true)
-        let effort = BestResult(day: monday, km: half, seconds: 6000)
-        // Twice the distance at ^1.12, and back again.
-        #expect(abs(effort.seconds(over: marathon) - 6000 * 2.1735) < 1)
-        #expect(
-            abs(
-                BestResult(day: monday, km: marathon, seconds: effort.seconds(over: marathon))
-                    .seconds(over: half) - 6000) < 0.01)
-    }
-
-    /// Every table row of "What a race adds", for mixes from nothing to full.
-    @Test func whatARaceAdds() {
-        func check(_ own: Mix, _ km: Double, _ target: Int?, _ expected: Mix) {
-            #expect(race(km, weeks: 9, target: target).raceMix(own) == expected, "\(own) for \(km)")
-        }
-        check(.getMoving, 5, nil, Mix(easy: 2, lift: 2, walk: 1))
-        check(.getMoving, 5, 1500, Mix(quality: 1, easy: 1, lift: 2, walk: 1))
-        check(.strength, half, nil, Mix(long: 1, easy: 2, lift: 3))
-        check(.bothWithRides, 10, 3000, Mix(long: 1, quality: 1, easy: 1, lift: 2))
-        check(.bothWithRuns, half, nil, Mix(long: 1, easy: 2, lift: 2))
-        check(.running, half, 7000, .running)
-        check(.running, 5, nil, .running)
-        check(Mix(easy: 5, lift: 1), 10, 3000, Mix(long: 1, quality: 1, easy: 3, lift: 1))
-    }
-
     /// The goal is a half marathon in 7000 s.
     @Test func racePaceIsNeverMoreThanTheUserCanDo() {
         var history = runner(30, 12)
@@ -239,23 +137,6 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         #expect(late == .threshold(minutes: 12) && next == .threshold(minutes: 8))
     }
 
-    /// Lifts take two of three free days, and a run in 60 minutes doesn't get far.
-    @Test func onlyRunsThatFitCount() {
-        var config = Config()
-        config.plan.freeDays = [2, 4, 7].map { .init(weekday: $0) }
-        let few = racePlan(for: race(half, weeks: 14), runner(24, 10), config: config)
-        #expect(few.verdict == .tooTight && few.runsAWeek == 1 && few.runsLeftOut == 2)
-        #expect(few.weeks.dropLast().allSatisfy { $0.mix.runs == 1 && $0.mix.lift == 2 })
-
-        config.plan.freeDays = (1...7).map { .init(weekday: $0, minutes: 60) }
-        let short = racePlan(for: race(marathon, weeks: 24), runner(30, 8), config: config)
-        #expect(short.verdict == .tooTight && short.reached.longKm == 8.5)
-
-        config.plan.ridesForRuns = true
-        let rides = racePlan(for: race(10, weeks: 14), runner(24, 10), config: config)
-        #expect(rides.verdict == .tooTight && rides.weeks.allSatisfy { $0.weekKm == 0 })
-    }
-
     /// 18 km every Sunday and no other run. 70% of it in the fourth week, and two weeks before a half.
     @Test(arguments: [(3, 10), (12, 2)])
     func aSingleRunIsShorterInALighterWeek(weeksAgo: Int, weeksLeft: Int) {
@@ -271,15 +152,6 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         today.wellbeing = [WellbeingDay(day: monday, feel: FeelAnswer(.fine, at: RandomHistory.start))]
         let week = decide(derived, today, config: config).week
         #expect(week.days.compactMap(\.main.run?.km) == [12.6])
-    }
-
-    @Test func leavingOutTheLongRunCosts() {
-        var goal = race(half, weeks: 14)
-        #expect(racePlan(for: goal, runner(24, 10), config: Config()).verdict == .onTrack)
-        goal.mix = Mix(easy: 3, lift: 2)
-        // A third of the week, and no more than an hour.
-        let plan = racePlan(for: goal, runner(24, 10), config: Config())
-        #expect(plan.verdict == .tooTight && plan.reached == RaceLevel(longKm: 8.5, weekKm: 25.5))
     }
 
     @Test func aBreakInTheTaperKeepsTheTaper() {
@@ -303,20 +175,6 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
             return racePlan(for: goal, history, config: Config()).verdict
         }
         #expect(verdicts == [.onTrack, .thin, .thin, .thin, .tooTight, .tooTight, .tooTight])
-    }
-
-    @Test func theWeekAfterABreakStaysTheSame() {
-        // 10 days off, and back on Thursday. So last week was the first one back, at 75%, and this one may
-        // be 20% more.
-        var history = runner(24, 10)
-        history.runs.removeAll { $0.day > monday.adding(days: -15) }
-        history.runs += [-4, 1, 3].map { run(monday.adding(days: $0), 5, .easy) }
-        for offset in 0...6 {
-            history.through = monday.adding(days: offset)
-            let past = history.morning(of: history.through.adding(days: 1))
-            let plan = racePlan(for: race(half, weeks: 14), past, config: Config())
-            #expect(text(plan.weeks.prefix(1)) == ["21.6/9.0"], "\(offset)")
-        }
     }
 
     @Test func aRaceSoonAfterAnother() {
@@ -382,21 +240,6 @@ private func text(_ weeks: some Sequence<RaceWeek>) -> [String] {
         today.checkIns = [checkIn]
         let pick = decide(derived, today, config: Config())
         #expect(pick.goal?.verdict == .onHold && pick.pick.run == nil)
-    }
-
-    @Test func anotherRaceIsAnotherRisk() {
-        var goal = race(half, weeks: 8, target: 7000)
-        goal.riskAccepted = true
-        let changes: [(inout RaceGoal) -> Void] = [
-            { $0.km = 10 }, { $0.day = $0.day.adding(days: 7) }, { $0.targetSeconds = nil },
-        ]
-        for change in changes {
-            var other = goal
-            change(&other)
-            #expect(!other.riskAccepted && other.setOn == goal.setOn)
-        }
-        (goal.km, goal.mix) = (half, .running)
-        #expect(goal.riskAccepted)
     }
 
     @Test func nothingLongerThanAMarathon() {

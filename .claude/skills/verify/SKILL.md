@@ -181,8 +181,8 @@ What this can't show is anything about Cloudflare itself: limits on CPU and memo
 Run from the root of your worktree:
 
 ```sh
-nice -n 15 swift test --jobs 3 --package-path packages/Core
-nice -n 15 swift test --jobs 3 --package-path packages/Store
+nice -n 15 swift test -Xswiftc -O --jobs 3 --package-path packages/Core
+nice -n 15 swift test -Xswiftc -O --jobs 3 --package-path packages/Store
 ```
 
 Add `--filter <test name>` to run one test. Then go past "the tests pass":

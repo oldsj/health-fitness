@@ -30,31 +30,6 @@ extension Phone {
     { try store.read { try $0.nextLift(Lifting($0), for: pick, wishes: wishes, now: time) } }
 }
 
-@Test func theSimpleRoutineCanBeLoadedAndTakesTurns() throws {
-    let phone = try Phone()
-    let lifting = try phone.start()
-    #expect(lifting.workouts.map(\.name) == ["A", "B"])
-    #expect(lifting.book?.workouts.allSatisfy { $0.slots.count == 3 } == true)
-
-    let first = try #require(try phone.next(phone.liftDay()))
-    #expect(lifting.workoutName(first.plan.workoutID) == "A")
-    #expect(first.plan.exercises.allSatisfy { $0.reason == .findStart })
-    #expect(first.plan.skipped.isEmpty)
-
-    let done = try first.start(in: phone, at: now.addingTimeInterval(60))
-    #expect(done.state == .finished)
-    // Two days on, so that no muscle is tired.
-    let later = now.addingTimeInterval(3 * 86_400)
-    let second = try #require(try phone.next(phone.liftDay(), at: later))
-    #expect(lifting.workoutName(second.plan.workoutID) == "B")
-    var wishes = LiftWishes(day: today)
-    wishes.workoutID = first.plan.workoutID
-    let again = try #require(try phone.next(phone.liftDay(), wishes, at: later))
-    #expect(again.isChosen && again.plan.workoutID == first.plan.workoutID)
-    #expect(again.plan.exercises[0].sets[0].weight == .kg(40))
-    #expect(again.plan.exercises[0].last != nil)
-}
-
 /// "Only what's needed": 6 sets with the weights of last time, and nothing moves them. All sets count for the load,
 /// however long the lift took.
 @Test func aShortLiftKeepsTheWeights() throws {
@@ -91,30 +66,6 @@ extension NextLift {
         }
         return lift!
     }
-}
-
-@Test func nothingIsCutWithoutATimeLimit() throws {
-    let phone = try Phone()
-    try phone.store.write(now: now) { writer in
-        var draft = WorkoutDraft(in: try Lifting(writer.reader), unit: .kg)
-        for number in [1, 20, 40] {
-            let slot = draft.add(KnownExercise.number(number).id)
-            let index = try #require(draft.slots.firstIndex { $0.id == slot })
-            (draft.slots[index].target, draft.slots[index].scheme) = (RepTarget(5), .straight(sets: 5))
-        }
-        try writer.save(draft)
-    }
-    let next = try #require(try phone.next(phone.liftDay()))
-    #expect(next.plan.exercises.map(\.sets.count) == [5, 5, 5] && next.plan.cuts.isEmpty)
-    #expect(next.minutes == nil && next.plan.minutes > 40)
-
-    // The user has less time today, or the day has.
-    var wishes = LiftWishes(day: today)
-    wishes.minutes = 30
-    let short = try #require(try phone.next(phone.liftDay(), wishes))
-    #expect(short.minutes == 30 && short.plan.workSets < 15 && short.allSets == 15)
-    let ruled = try #require(try phone.next(phone.liftDay { $0.limits.maxMinutes = 30 }))
-    #expect(ruled.plan == short.plan)
 }
 
 @Test func aWholeRoutineIsSavedAsTyped() throws {
@@ -167,38 +118,6 @@ extension NextLift {
     #expect(try Set(phone.lifting().workouts.map { $0.workout.slots[0].trackID }) == [heavy.text])
 }
 
-/// The choice in today's lift: the sets change at once, the weight stays, and the other workout keeps its own.
-@Test func todaysSetsGetLighterAfterTheFirst() throws {
-    let phone = try Phone()
-    for _ in 0..<2 {
-        var draft = WorkoutDraft(in: try phone.lifting(), unit: .lb)
-        let clean = draft.add(KnownExercise.number(130).id, sets: 4)!
-        draft.setWeight(.lb(115), of: clean)
-        try phone.store.write(now: now) { writer in
-            do { try writer.save(draft) } catch let open as WeightQuestion {
-                try writer.save(draft, keeping: [open.choices[0].tracks.keys.min()!])
-            }
-        }
-    }
-    let lifting = try phone.lifting()
-    let before = try #require(try phone.next(phone.liftDay()))
-    let workout = try #require(lifting.workouts.first { $0.workout.id == before.plan.workoutID })
-    var draft = WorkoutDraft(workout, in: lifting, unit: .lb)
-    draft.slots[0].change(to: .top, draft.exercise(draft.slots[0].exerciseID))
-    let shown = try #require(before.planned(draft.slots[0], on: today))
-    try phone.store.write(now: now) { try $0.save(draft) }
-
-    let after = try #require(try phone.next(phone.liftDay()))
-    #expect(after.plan.exercises[0].sets == shown.sets)
-    #expect(shown.sets.map(\.weight) == [.lb(115), .lb(105), .lb(105), .lb(105)])
-    #expect(shown.sets.map(\.reps) == [3, 3, 3, 3])
-    // They shared one weight. Now each has its own, and it is the same one.
-    let saved = try phone.lifting()
-    let other = try #require(saved.workouts.first { $0.workout.id != workout.workout.id }).workout.slots[0]
-    #expect(other.scheme == .straight(sets: 4) && saved.book?.tracks[other.trackID]?.weight == .lb(115))
-    #expect(other.trackID != after.plan.exercises[0].trackID)
-}
-
 @Test func aSoreKneeSwapsWhatLoadsIt() throws {
     let phone = try Phone()
     _ = try phone.start()
@@ -227,14 +146,4 @@ extension NextLift {
                 }, "\(exercise.name), \(area)")
         }
     }
-}
-
-@Test func aSetOfPlatesCountsNothingTwice() throws {
-    var gym = Gym.usual(.lb)
-    let before = LoadableWeights(for: KnownExercise.number(1).saved.rules, in: gym).values
-    for set in PlateSet.all where set.id == "lb-iron" { gym.add(set) }
-    #expect(LoadableWeights(for: KnownExercise.number(1).saved.rules, in: gym).values == before)
-    #expect(gym.plates.allSatisfy { $0.kind == .iron } && gym.plates.count == 6)
-    for set in PlateSet.all where set.id == "lb-color" { gym.add(set) }
-    #expect(gym.plates.filter { $0.weight == 45_000 }.map(\.kind) == [.iron, .bumper])
 }

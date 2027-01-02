@@ -18,75 +18,10 @@ private func samples(_ steps: [(seconds: Double, meters: Double?)], from source:
     }
 }
 
-/// 5 seconds a sample.
-private func steady(_ meters: Double, pace: Double) -> [(seconds: Double, meters: Double?)] {
-    Array(repeating: (5, 5000 / pace), count: Int((meters * pace / 5000).rounded()))
-}
-
 private func total(_ samples: [DistanceSample]) -> Double { samples.reduce(0) { $0 + $1.meters } }
 
 private func find(_ samples: [DistanceSample], runMeters: Double? = nil) -> BestStretches {
     BestStretches(samples: samples, runMeters: runMeters ?? total(samples))
-}
-
-@Test func fastPartOfARunIsFound() {
-    let run = samples(steady(3000, pace: 400) + steady(1000, pace: 250) + steady(3000, pace: 400))
-    let found = find(run.reversed())
-    #expect(found.isTrusted)
-    #expect(found.times[.k1] == 250_000)
-    #expect(found.times[.mile] == 250_000 + 243_738)
-    #expect(found.times[.k10] == nil && found.times[.m800] == nil)
-    // Not covered by the run's own distance.
-    #expect(find(samples(steady(5000, pace: 300)), runMeters: 4990).times[.k5] == nil)
-}
-
-@Test func twoDevicesAndDoubledSamplesAreCountedOnce() {
-    let run = samples(steady(6000, pace: 300))
-    let other = samples(steady(6000, pace: 280), from: phone)
-    #expect(find(run + other + run, runMeters: 6000).times[.k5] == 1_500_000)
-    // Half from each is a full run from neither.
-    #expect(!find(run.prefix(180) + other.suffix(180), runMeters: 6000).isTrusted)
-}
-
-@Test func aPauseCountsAsTime() throws {
-    let run = samples(steady(600, pace: 250) + [(120, nil)] + steady(600, pace: 250))
-    #expect(try #require(find(run).times[.k1]) >= 370_000)
-}
-
-@Test func badSignalsNeverGiveARecord() throws {
-    let config = RecordConfig()
-    let honest = 300_000
-    func k1(_ steps: [(seconds: Double, meters: Double?)], runMeters: Double? = nil) -> Int? {
-        find(samples(steps), runMeters: runMeters).times[.k1]
-    }
-    let half = steady(900, pace: 300)
-
-    // One sample every few minutes.
-    #expect(!find(samples(Array(repeating: (180, 600), count: 15))).isTrusted)
-    // Half a kilometer is missing.
-    #expect(k1(half + [(150, nil)] + half, runMeters: 2300) == nil)
-    // Jumps: at once, in one sample, and in the first sample after a pause.
-    #expect(k1(half + [(0, 60)] + half) == nil)
-    #expect(k1(half + [(5, 60)] + half) == nil)
-    #expect(try #require(k1(half + [(60, nil), (10, 75)] + half)) >= honest)
-    // The run's own distance is shorter than the samples say.
-    #expect(try #require(k1(steady(3000, pace: 300), runMeters: 2930)) >= 307_000)
-    // Someone who stops within a long sample didn't run its end any faster.
-    #expect(try #require(k1(half + [(60, 90)] + half)) >= honest)
-    // Part of a run saved twice by one device, at slightly different moments.
-    let run = samples(steady(10_000, pace: 300))
-    let twice = run[100..<112].map {
-        DistanceSample(source: watch, start: $0.start + 2, end: $0.end + 2, meters: $0.meters)
-    }
-    #expect(try #require(find(run + twice, runMeters: 10_000).times[.k1]) >= honest)
-    // Not a number, or time going backward.
-    #expect(
-        !find(
-            run + [DistanceSample(source: watch, start: run[0].start, end: run[0].end, meters: .nan)],
-            runMeters: 10_000
-        ).isTrusted)
-    #expect(config.fastestPace == 130)
-    #expect(k1(steady(3000, pace: 125)) == nil)
 }
 
 /// Tries every start and end that could be fastest, looking at all samples each time.

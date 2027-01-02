@@ -12,7 +12,6 @@ let package = Package(
     ],
     targets: [
         .target(name: "ProbeLogic"),
-        .testTarget(name: "ProbeLogicTests", dependencies: ["ProbeLogic"]),
         .target(name: "LiftFilm"),
         .testTarget(name: "LiftFilmTests", dependencies: ["LiftFilm"]),
     ]

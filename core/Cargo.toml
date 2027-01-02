@@ -15,6 +15,10 @@ indexing_slicing = "deny"
 [profile.dev.package.bar]
 opt-level = 2
 
+# Its tests try very many texts.
+[profile.dev.package.plan]
+opt-level = 2
+
 # What goes into the app.
 [profile.release]
 lto = true

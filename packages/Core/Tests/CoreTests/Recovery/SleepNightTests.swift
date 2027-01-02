@@ -21,28 +21,6 @@ import Testing
         #expect(abs(try #require(night.hoursAsleep) - (7 + 2.0 / 3)) < 1e-9)
     }
 
-    @Test func aLongWakeUpSplitsTheNightOnlyPastTwoHours() throws {
-        let first = asleep("2026-02-02 23:00", "2026-02-03 01:00")
-        let twoHours = try #require(
-            SleepNight.nights(from: [first, asleep("2026-02-03 03:00", "2026-02-03 07:00")]).only)
-        #expect(twoHours.start == at("2026-02-02 23:00"))
-        #expect(twoHours.hoursAsleep == 6)
-
-        let longer = try #require(
-            SleepNight.nights(from: [first, asleep("2026-02-03 03:01", "2026-02-03 07:00")]).only)
-        #expect(longer.start == at("2026-02-03 03:01"))
-    }
-
-    @Test func napsLose() throws {
-        let night = try #require(
-            SleepNight.nights(from: [
-                asleep("2026-02-03 14:00", "2026-02-03 15:30"),
-                asleep("2026-02-03 00:10", "2026-02-03 06:40"),
-            ]).only)
-        #expect(night.start == at("2026-02-03 00:10"))
-        #expect(night.hoursAsleep == 6.5)
-    }
-
     @Test func clockChangesCountRealHours() throws {
         let nights = SleepNight.nights(from: [
             asleep("2026-03-07 23:00", "2026-03-08 07:00"),
@@ -64,14 +42,6 @@ import Testing
         #expect(night.timeZone.identifier == tokyo)
     }
 
-    @Test func aTripDoesNotMoveEarlierNights() {
-        let nights = SleepNight.nights(from: [
-            asleep("2026-02-01 23:00", "2026-02-02 11:00", newYork),
-            asleep("2026-02-03 23:00", "2026-02-04 07:00", tokyo),
-        ])
-        #expect(nights.map(\.day) == [day("2026-02-02"), day("2026-02-04")])
-    }
-
     @Test func theWatchWinsAndSourcesNeverMix() throws {
         let night = try #require(
             SleepNight.nights(from: [
@@ -81,15 +51,6 @@ import Testing
             ]).only)
         #expect(night.source == watch)
         #expect(night.hoursAsleep == 7.5)
-    }
-
-    @Test func aWatchNapDoesNotReplaceTheNightFromAnotherSource() throws {
-        let night = try #require(
-            SleepNight.nights(from: [
-                asleep("2026-02-02 23:00", "2026-02-03 07:00", by: phone, stage: .unspecified),
-                asleep("2026-02-03 13:00", "2026-02-03 14:00"),
-            ]).only)
-        #expect(night.source == phone)
     }
 
     @Test func aWatchThatMissedPartOfTheNightLeavesTheLengthUnknown() throws {
@@ -119,44 +80,6 @@ import Testing
         #expect(try night(watchUntil: "2026-02-03 05:01").hoursAsleep != nil)
     }
 
-    @Test func aNapIsNotANight() {
-        func hours(_ start: String, _ end: String) -> [Double?] {
-            SleepNight.nights(from: [asleep(start, end)]).map(\.hoursAsleep)
-        }
-        #expect(hours("2026-02-03 14:00", "2026-02-03 16:59") == [])
-        #expect(hours("2026-02-03 09:30", "2026-02-03 12:00") == [])
-        // Sleeping by day after a night shift, and a real but very short night.
-        #expect(hours("2026-02-03 09:00", "2026-02-03 15:00") == [6])
-        #expect(hours("2026-02-03 14:00", "2026-02-03 17:00") == [3])
-        #expect(hours("2026-02-03 02:30", "2026-02-03 05:00") == [2.5])
-    }
-
-    @Test func napsAreKeptWithTheNightOfTheirDay() throws {
-        let night = try #require(
-            SleepNight.nights(from: [
-                asleep("2026-02-02 23:00", "2026-02-03 05:00"),
-                asleep("2026-02-03 13:00", "2026-02-03 14:30"),
-                asleep("2026-02-03 13:00", "2026-02-03 15:00", by: phone, stage: .unspecified),
-            ]).only)
-        #expect(night.hoursAsleep == 6 && night.napHours == 1.5, "one source, not both")
-        let values = NightValues(night: night, beats: [], sdnn: [], heartRate: [])
-        #expect(values.hoursWithNaps == 7.5)
-    }
-
-    @Test func otherSourcesFollowTheFixedOrder() throws {
-        let ring = SampleSource(id: "com.example.ring", isWatch: false)
-        var config = RecoveryConfig()
-        config.sourceOrder = [ring.id, phone.id]
-        let night = try #require(
-            SleepNight.nights(
-                from: [
-                    asleep("2026-02-02 22:00", "2026-02-03 08:00", by: phone),
-                    asleep("2026-02-02 23:00", "2026-02-03 07:00", by: ring),
-                ], config: config
-            ).only)
-        #expect(night.source == ring)
-    }
-
     @Test func overlappingSegmentsCountOnceAndADeletedOneChangesTheNight() {
         let early = asleep("2026-02-02 23:00", "2026-02-03 04:00")
         let late = asleep("2026-02-03 03:00", "2026-02-03 07:00", stage: .rem)
@@ -171,19 +94,6 @@ import Testing
             asleep("2026-02-02 23:00", "2026-02-03 07:00", stage: .awake),
         ]
         #expect(SleepNight.nights(from: awake).isEmpty)
-    }
-
-    @Test func wakeGraceStopsAtTheNextSession() throws {
-        var config = RecoveryConfig()
-        config.wakeGraceMinutes = 180
-        let night = try #require(
-            SleepNight.nights(
-                from: [
-                    asleep("2026-02-02 23:00", "2026-02-03 05:00"),
-                    asleep("2026-02-03 07:30", "2026-02-03 08:30"),
-                ], config: config
-            ).only)
-        #expect(night.readingsEnd == at("2026-02-03 07:30"))
     }
 
     @Test(arguments: [

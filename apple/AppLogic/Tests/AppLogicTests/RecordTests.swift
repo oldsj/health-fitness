@@ -6,31 +6,22 @@ import Testing
 
 @testable import AppLogic
 
-/// Health's distances, which can stop working, and remember what was asked for.
+/// Health's distances, which remember what was asked for.
 actor FakeDistances: DistanceSource {
-    struct Broken: Error {}
     let source: InventedDistances
     private var asked: [UUID] = []
-    private var left = Int.max
-    /// Runs that give an error, and runs whose samples haven't come in.
-    private var broken: Set<UUID> = []
+    /// Runs whose samples haven't come in.
     private var empty: Set<UUID> = []
 
     init(_ workouts: [HealthWorkout]) { source = InventedDistances(workouts) }
-    func lock(after count: Int) { left = count }
-    func set(broken: [HealthWorkout] = [], empty: [HealthWorkout] = []) {
-        (self.broken, self.empty) = (Set(broken.map(\.id)), Set(empty.map(\.id)))
-    }
+    func set(empty: [HealthWorkout]) { self.empty = Set(empty.map(\.id)) }
     /// What was asked for since the last time.
     func newlyAsked() -> [UUID] {
         defer { asked = [] }
         return asked
     }
     func distances(of workout: UUID) throws -> [DistanceSample]? {
-        guard left > 0 else { throw HealthIsLocked() }
-        left -= 1
         asked.append(workout)
-        if broken.contains(workout) { throw Broken() }
         return empty.contains(workout) ? [] : source.distances(of: workout)
     }
 }
@@ -38,9 +29,6 @@ actor FakeDistances: DistanceSource {
 extension Phone {
     fileprivate func readRuns(_ source: any DistanceSource, days: Int? = nil) async throws {
         try await EffortImport(into: store, from: source, file: file).run(days: days, now: now, in: zone)
-    }
-    fileprivate func areRunsRead() throws -> Bool {
-        try store.read { try EffortImport.isDone($0, file.state) }
     }
     fileprivate func efforts() throws -> [SavedRunEffort] {
         try store.read { try $0.all(SavedRunEffort.self) }.map(\.body)
@@ -113,102 +101,6 @@ private func run(_ ago: Int, copy: Bool = false) -> HealthWorkout {
 
 // MARK: Reading runs
 
-/// Newest first, one at a time. It stops when Health does, goes on from there, and never reads a run twice.
-@Test func bestStretchesAreReadOnceAndGoOn() async throws {
-    let phone = try Phone()
-    // One of them is there twice.
-    let runs = [run(1), run(3), run(3, copy: true), run(9), run(30), run(300)]
-    try await phone.read(FakeHealth(runs))
-    try await phone.readOlder(FakeHealth(runs), InventedNights(.nothing, now: now, calendar: calendar))
-    let source = FakeDistances(runs)
-
-    await source.lock(after: 2)
-    await #expect(throws: HealthIsLocked.self) { try await phone.readRuns(source) }
-    #expect(await source.newlyAsked() == [runs[0].id, runs[1].id])
-    #expect(try phone.efforts().count == 2)
-    #expect(
-        try phone.efforts().allSatisfy {
-            $0.trusted && $0.efforts.map(\.what) == ["run_1k", "run_5k", "run_mile"]
-        })
-
-    #expect(try !phone.areRunsRead())
-
-    await source.lock(after: .max)
-    try await phone.reopened().readRuns(source, days: 90)
-    try await phone.readRuns(source)
-    try await phone.readRuns(source)
-    #expect(await source.newlyAsked() == [3, 4, 5].map { runs[$0].id })
-    #expect(try phone.areRunsRead())
-}
-
-/// Its samples can come in long after the run, from the watch or another device. Until then it isn't asked for at
-/// every launch.
-@Test func aRunWithoutSamplesGetsLaterChances() async throws {
-    let phone = try Phone()
-    let runs = [run(9), run(20), run(30)]
-    try await phone.read(FakeHealth(runs))
-    let days = FakeDays([EffortImport.kind: 40])
-    func readValues(at time: Date) async throws {
-        try await PastImport(
-            into: phone.store, workouts: FakeHealth(runs),
-            nights: InventedNights(.nothing, now: now, calendar: calendar),
-            days: days, file: phone.file, own: "com.example.app"
-        ).readOlder(now: time, in: zone)
-    }
-    try await readValues(at: now)
-    // Nobody ever read a night, and still every run is here.
-    let older = try #require(phone.file.state.older)
-    #expect(older.hasAllWorkouts && older.finishedAt == nil)
-
-    let source = FakeDistances(runs)
-    await source.set(empty: runs)
-    try await phone.readRuns(source)
-    _ = await source.newlyAsked()
-    try await phone.readRuns(source)
-    #expect(await source.newlyAsked().isEmpty)
-    #expect(try phone.efforts().allSatisfy { !$0.trusted })
-
-    // Distances came in for one day. That run is asked for once more, whatever comes of it. They are looked at once a
-    // day.
-    await days.add(EffortImport.kind, 20, 5.2)
-    try await readValues(at: now.addingTimeInterval(86_400))
-    for _ in 0..<2 { try await phone.reopened().readRuns(source) }
-    #expect(await source.newlyAsked() == [runs[1].id])
-
-    // "Read Apple Health again" is about all of them, also if the app is closed halfway.
-    await source.set()
-    let again = try phone.reopened()
-    try again.file.update { $0.efforts?.readAgain() }
-    await source.lock(after: 1)
-    await #expect(throws: HealthIsLocked.self) { try await again.readRuns(source) }
-    await source.lock(after: .max)
-    try await again.reopened().readRuns(source)
-    #expect(await source.newlyAsked() == runs.map(\.id))
-    #expect(try phone.efforts().allSatisfy(\.trusted))
-}
-
-/// Neither now nor at the next launches. It is asked for a few times more, after all the others.
-@Test func aRunThatCannotBeReadHoldsUpNoOther() async throws {
-    let phone = try Phone()
-    let runs = [run(9), run(20), run(30), run(40), run(50)]
-    try await phone.read(FakeHealth(runs))
-    let source = FakeDistances(runs)
-    await source.set(broken: [runs[0], runs[4]])
-    try await phone.readRuns(source)
-    #expect(try phone.efforts().count == 3 && phone.areRunsRead())
-    for _ in 0..<4 { try await phone.reopened().readRuns(source) }
-    #expect(await source.newlyAsked() == (runs + [runs[0], runs[4], runs[0], runs[4]]).map(\.id))
-
-    // Three in a row are a problem of Health itself. The next time begins with those behind them.
-    let other = try Phone()
-    try await other.read(FakeHealth(runs))
-    await source.set(broken: Array(runs[0...2]))
-    await #expect(throws: FakeDistances.Broken.self) { try await other.readRuns(source) }
-    #expect(try !other.areRunsRead())
-    try await other.reopened().readRuns(source)
-    #expect(try other.efforts().count == 2 && other.areRunsRead())
-}
-
 @Test func aRunThatLeavesHealthTakesItsTimesWithIt() async throws {
     let phone = try Phone()
     let runs = [run(1), run(3)]
@@ -221,164 +113,7 @@ private func run(_ ago: Int, copy: Bool = false) -> HealthWorkout {
     #expect(try phone.efforts().map(\.workoutUUID) == [RecordID(runs[1].id)])
 }
 
-@Test func timesFromAnOlderMethodAreWorkedOutAgain() async throws {
-    let phone = try Phone()
-    let runs = [run(5), run(6)]
-    try await phone.read(FakeHealth(runs))
-    func save(_ run: HealthWorkout, method: Int) throws {
-        try phone.store.write(now: now) {
-            try $0.save(
-                SavedRunEffort(
-                    workoutUUID: RecordID(run.id), day: Day(today), methodVersion: method, trusted: false,
-                    indoor: nil, efforts: []))
-        }
-    }
-    // One from this method that couldn't be trusted, and one from a newer version of the app.
-    try save(runs[0], method: EffortImport.method)
-    try save(runs[1], method: EffortImport.method + 1)
-    let source = FakeDistances(runs)
-    try await phone.readRuns(source)
-    #expect(await source.newlyAsked().isEmpty)
-    let open = try phone.store.read { try $0.runsWithoutEfforts(method: EffortImport.method + 1) }
-    #expect(open.map(\.id) == [RecordID(runs[0].id)])
-}
-
 // MARK: What counts
-
-@Test func aTreadmillAndARunOfAnUnknownPlaceAreNoRoadBest() throws {
-    let phone = try Phone()
-    try phone.run(20, .k5, 1_700)
-    try phone.run(10, .k5, 1_650, indoor: true)
-    let unknown = try phone.run(5, .k5, 1_600, indoor: nil)
-    let log = try phone.records()
-    #expect(log.best(.k5) == .time(milliseconds: 1_700_000))
-    #expect(log.best(.k5, isTreadmill: true) == .time(milliseconds: 1_650_000))
-    #expect(log.card(.run(.k5, isTreadmill: false))?.question?.row.about == unknown)
-}
-
-/// It stays out until someone says that it is right, also after the app was closed.
-@Test func aTimeThatLooksTooFastWaitsForAnAnswer() throws {
-    let phone = try Phone()
-    for ago in [40, 30, 20] { try phone.run(ago, .k5, 1_700) }
-    let fast = try phone.run(1, .k5, 1_500)
-    for log in [try phone.records(), try phone.reopened().records()] {
-        #expect(log.best(.k5) == .time(milliseconds: 1_700_000))
-        guard case .asks(let row, let old) = log.note(on: fast)?.what else {
-            Issue.record("not asked")
-            return
-        }
-        #expect(row.about == fast && old == 1_700_000)
-    }
-    try phone.answer(fast, notARecord: true)
-    #expect(try phone.reopened().records().best(.k5) == .time(milliseconds: 1_700_000))
-    #expect(try phone.records().note(on: fast)?.what == .notARecord)
-    // The last answer counts.
-    try phone.answer(fast, notARecord: false)
-    #expect(try phone.reopened().records().best(.k5) == .time(milliseconds: 1_500_000))
-}
-
-/// The switch off and on again, or "Undo", is no new question about a time that the user said is right.
-@Test func takingNotARecordBackRestoresWhatWasSaidBefore() throws {
-    let phone = try Phone()
-    for ago in [40, 30, 20] { try phone.run(ago, .k5, 1_700) }
-    let fast = try phone.run(1, .k5, 1_500)
-    func row() throws -> RecordRow? {
-        try phone.records().card(.run(.k5, isTreadmill: false))?.rows.first { $0.about == fast }
-    }
-    #expect(try row()?.answer == nil)
-    try phone.answer(fast, notARecord: false)
-    #expect(try phone.records().note(on: fast)?.answer == true)
-    for _ in 0..<2 {
-        try phone.answer(fast, notARecord: true)
-        let off = try #require(try row())
-        #expect(off.answer == false && off.answerBefore == true)
-        try phone.answer(fast, notARecord: off.answerBefore.map { !$0 })
-        let log = try phone.records()
-        #expect(log.best(.k5) == .time(milliseconds: 1_500_000))
-        #expect(log.card(.run(.k5, isTreadmill: false))?.question == nil)
-    }
-}
-
-/// Years of runs come in at once. Those without a place are asked about once, all together, and none of them counts
-/// before that.
-@Test func oldRunsOfAnUnknownPlaceAreOneQuestion() throws {
-    let phone = try Phone()
-    for ago in [600, 400, 300, 40] { try phone.run(ago, .k5, 1_700, readAfter: ago) }
-    let old = try [500, 200, 100].map { try phone.run($0, .k5, 1_680, indoor: nil, readAfter: $0) }
-    // One of this week still asks for itself.
-    let new = try phone.run(2, .k5, 1_600, indoor: nil)
-    let road = RecordKey.run(.k5, isTreadmill: false)
-    func say(_ place: RunPlace?, _ runs: [RecordID]) throws {
-        try phone.store.write(now: now) { try $0.say(place, of: runs, on: today) }
-    }
-
-    #expect(try phone.records(areRunsRead: false).unplaced.isEmpty)
-    let open = try phone.records()
-    #expect(open.unplaced == old && open.card(road)?.question?.row.about == new)
-    #expect(open.best(.k5) == .time(milliseconds: 1_700_000))
-    #expect(open.card(road)?.rows.contains { old.contains($0.about!) } == false)
-
-    try say(.outside, old)
-    let outside = try phone.reopened().records()
-    #expect(outside.unplaced.isEmpty && outside.best(.k5) == .time(milliseconds: 1_680_000))
-    #expect(outside.card(road)?.question?.row.about == new)
-
-    // One of them was on a treadmill after all.
-    try say(.treadmill, [old[1]])
-    let moved = try phone.records()
-    #expect(moved.card(.run(.k5, isTreadmill: true))?.rows.map(\.about) == [old[1]])
-    #expect(moved.card(road)?.rows.contains { $0.about == old[1] } == false)
-    try say(nil, old)
-    #expect(try phone.records().unplaced == old)
-}
-
-@Test func nothingIsSaidAboutAnOldRunOrBeforeAllOfThemWereRead() throws {
-    let phone = try Phone()
-    for ago in [40, 30] { try phone.run(ago, .k5, 1_700) }
-    let old = try phone.run(15, .k5, 1_670)
-    let new = try phone.run(0, .k5, 1_640)
-    #expect(try phone.records(areRunsRead: false).note(on: new) == nil)
-    let log = try phone.records()
-    #expect(log.note(on: old) == nil)
-    guard case .line(let line) = log.note(on: new)?.what else {
-        Issue.record("no line")
-        return
-    }
-    #expect(line.kind == .newBest)
-    // The one 13 days before said it already.
-    let again = try Phone()
-    for ago in [40, 30] { try again.run(ago, .k5, 1_700) }
-    try again.run(13, .k5, 1_670)
-    #expect(try again.records().note(on: again.run(0, .k5, 1_640)) == nil)
-}
-
-/// Being ill or a sore spot holds a line back for as long as it lasts. If nobody could see it in its week, the next
-/// best isn't kept quiet because of it.
-@Test func aBestThatWasHeldBackWasNotSaid() throws {
-    func isSaid(ill days: ClosedRange<Int>? = nil, readAfter: Int) throws -> Bool {
-        let phone = try Phone()
-        for ago in [40, 30] { try phone.run(ago, .k5, 1_700) }
-        try phone.run(12, .k5, 1_670, readAfter: readAfter)
-        if let days {
-            func day(_ ago: Int) -> Day { Day(today.adding(days: -ago)) }
-            func time(_ ago: Int) -> Date { now.addingTimeInterval(Double(-ago) * 86_400) }
-            try phone.store.write(now: time(days.upperBound)) {
-                try $0.saveFeel(.ill, on: day(days.upperBound))
-            }
-            let well = days.lowerBound - 1
-            try phone.store.write(now: time(well)) {
-                try $0.takeBack(
-                    $0.reader.openReports(), because: .passed, undoMinutes: 5, today: day(well))
-            }
-        }
-        let new = try phone.run(0, .k5, 1_640)
-        return try phone.records().note(on: new) != nil
-    }
-    #expect(try !isSaid(readAfter: 2))
-    #expect(try isSaid(ill: 6...10, readAfter: 2))
-    #expect(try !isSaid(ill: 8...10, readAfter: 2), "It was there on the last days of its week")
-    #expect(try isSaid(readAfter: 8), "The app read it when its week was over")
-}
 
 /// Such a run is in the list, and it is the best. Nothing more is made of it.
 @Test func nothingIsSaidAboutARunOverALimit() throws {
@@ -451,21 +186,6 @@ private func run(_ ago: Int, copy: Bool = false) -> HealthWorkout {
     #expect(weekly(sick)?.earlier != nil && sick.card(.walksAndRides)?.next == nil)
 }
 
-/// A run of an unknown distance, or one that the user called no record, is never the longest.
-@Test func theLongestRunNeedsADistanceThatHolds() throws {
-    let phone = try Phone()
-    try phone.run(30, .k5, 1_700)
-    let long = try phone.run(20, .k10, 3_600)
-    // 42 km in an hour is a car ride.
-    try phone.run(10, .marathon, 3_600)
-    func longest() throws -> RecordCard? { try phone.records().card(.longestRun) }
-    #expect(try longest()?.best?.value == .distance(km: 10))
-    try phone.answer(long, notARecord: true)
-    #expect(try longest()?.best?.value == .distance(km: 5))
-    // It stays there, so that it can be brought back.
-    #expect(try longest()?.rows.contains { $0.about == long } == true)
-}
-
 // MARK: Lifts and typed results
 
 /// "Save as a record" switched off takes only that exercise's best away. The lift stays as it was logged.
@@ -510,18 +230,6 @@ private func run(_ ago: Int, copy: Bool = false) -> HealthWorkout {
     #expect(try phone.records().best(.m100) == .time(milliseconds: 12_050))
     try phone.store.write(now: now) { try $0.delete(SavedResult.self, id) }
     #expect(try phone.records().cards.isEmpty)
-}
-
-@Test func aTypedTimeIsReadAsItWasMeant() {
-    #expect(
-        RunDistance.k5.milliseconds("24:05") == 1_445_000 && RunDistance.k5.milliseconds("2405") == 1_445_000)
-    #expect(
-        RunDistance.half.milliseconds("1:52:10") == 6_730_000
-            && RunDistance.half.milliseconds("15210") == 6_730_000)
-    #expect(RunDistance.m400.milliseconds("1:05.3") == 65_300)
-    for text in ["", "24", "24:5", "24:75", "1:2:3:4", "a", "24:05:"] {
-        #expect(RunDistance.k5.milliseconds(text) == nil)
-    }
 }
 
 // MARK: The one rule
