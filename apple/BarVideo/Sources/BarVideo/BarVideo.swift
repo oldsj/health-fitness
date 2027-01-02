@@ -132,6 +132,27 @@ public enum BarVideo {
     }
 }
 
+extension BarVideo {
+    /// What one frame of the camera shows before a set: whether the plate is found, or what is in the way. Nothing of it
+    /// is kept. `nil` for a picture that it can't read.
+    public static func sight(in image: CVPixelBuffer) -> BarSight? {
+        guard CVPixelBufferGetPixelFormatType(image) == kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange,
+            CVPixelBufferLockBaseAddress(image, .readOnly) == kCVReturnSuccess
+        else { return nil }
+        defer { CVPixelBufferUnlockBaseAddress(image, .readOnly) }
+        func plane(_ index: Int) -> (data: Data, row: UInt32)? {
+            guard let base = CVPixelBufferGetBaseAddressOfPlane(image, index) else { return nil }
+            let row = CVPixelBufferGetBytesPerRowOfPlane(image, index)
+            let count = row * CVPixelBufferGetHeightOfPlane(image, index)
+            return (Data(bytesNoCopy: base, count: count, deallocator: .none), UInt32(row))
+        }
+        guard let bright = plane(0), let color = plane(1) else { return nil }
+        return try? barSight(
+            bright: bright.data, brightRow: bright.row, color: color.data, colorRow: color.row,
+            width: UInt32(CVPixelBufferGetWidth(image)), height: UInt32(CVPixelBufferGetHeight(image)))
+    }
+}
+
 extension BarError {
     static let unreadable = Self.NoNumber(reason: "Could not read the video.")
     static let stretched = Self.NoNumber(

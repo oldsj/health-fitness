@@ -9,6 +9,7 @@ mod clip;
 mod dark;
 pub mod lowered;
 mod plate;
+pub mod sight;
 mod track;
 
 pub use clip::{Circle, Clip, Frame, Layout, Picture, Set, Setup, Side};

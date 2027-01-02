@@ -14,10 +14,12 @@ final class LiftFilming {
     let camera: LiftCamera
     private let require240: Bool
 
-    init(require240: Bool = false) {
+    init(require240: Bool = false, look: LiftLook? = nil) {
         self.require240 = require240
-        camera = LiftCamera(require240: require240)
+        camera = LiftCamera(require240: require240, look: look)
     }
+    /// What the camera sees right now, once it has said the same twice. `nil` while nobody looks.
+    private(set) var hint: LiftHint?
     private let sensors = CMMotionManager()
     private var countdown: Task<Void, Never>?
     private(set) var visible = false
@@ -54,6 +56,19 @@ final class LiftFilming {
             } catch {
                 if !allowed { message = "Allow camera access in Settings to film a set." }
                 cameraMissing = true
+            }
+        #endif
+    }
+
+    func watchPicture() async {
+        #if targetEnvironment(simulator)
+            hint = LiftHint(text: "The plate is in view", isGood: true)
+        #else
+            guard let hints = camera.hints else { return }
+            var last: LiftHint?
+            for await next in hints {
+                if next == last { hint = next }
+                last = next
             }
         #endif
     }
@@ -228,6 +243,7 @@ final class LiftFilming {
         movement = nil
         motionGap = false
         rate = nil
+        hint = nil
         phase = .waiting
     }
 }
