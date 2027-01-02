@@ -30,6 +30,8 @@ final class LiftModel {
     @ObservationIgnored private var recordsFromNextSet = false
     @ObservationIgnored private var openedByPhone = Date.distantPast
     @ObservationIgnored private let bell = RestBell()
+    /// Beside the lift, which never waits for it.
+    @ObservationIgnored let motion = WristMotion()
     @ObservationIgnored private var store: Store?
     @ObservationIgnored private var file: LocalStateFile?
     @ObservationIgnored private var saver: LiftsToHealth?
@@ -233,6 +235,7 @@ final class LiftModel {
             // On a locked watch it stays for the next look, or for the finish.
             _ = try? await recorder.save(lift: id, lastSet: last, endingAt: last)
         }
+        lookAtMotion()
     }
 
     /// When the app comes to the front: Health may not have taken the last recording yet.
@@ -342,6 +345,7 @@ final class LiftModel {
             timer?.cancel()
             bell.cancel()
             recorder?.pause()
+            lookAtMotion()
         } else {
             recorder?.resume()
             schedule()
@@ -535,6 +539,7 @@ final class LiftModel {
     /// Wakes up when a screen goes on by itself, and when a long break ends the recording. While Health records the
     /// lift, this also runs with the wrist down.
     private func schedule() {
+        defer { lookAtMotion() }
         timer?.cancel()
         guard !isPaused, let flow, let next = flow.nextChange else { return bell.cancel() }
         let coming = flow.planned.map { "Next: \($0.exercise.plan.name), \($0.exercise.name(of: $0.set))" }
@@ -546,6 +551,18 @@ final class LiftModel {
             guard !Task.isCancelled else { return }
             if next.isLongBreak { await self?.endRecordingInBreak() } else { self?.moveOn(isByItself: true) }
         }
+    }
+
+    /// Records how the wrist moves while the lift goes on and is measured, if the user turned that on. After it, what was
+    /// recorded is cut into sets. It comes after everything else: the set is on the disk and the haptic has played.
+    func lookAtMotion() {
+        guard let store, let file else { return }
+        let live = lift.flatMap { $0.state == .live ? $0.id : nil }
+        let wish = flow?.known?.sent?.motion
+        // The test copy on a real watch has no recording for Health, so there it runs as long as the app does.
+        let isMeasured = recorder.map(\.isMeasuring) ?? true
+        motion.record(wish?.isOn == true && isMeasured && !isPaused ? live : nil, wish)
+        if live == nil { motion.cut(store, file) }
     }
 }
 

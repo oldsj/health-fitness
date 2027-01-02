@@ -124,6 +124,7 @@ final class AppModel {
     /// There is a watch with the app, so a run starts there.
     var hasWatch: Bool { watch == .ready }
     let watchOpener = WatchOpener()
+    let wristMotion = WristMotionHome()
     /// Many readings that are here and not in Apple Health any more. The user says what becomes of them.
     private(set) var missingDays: MissingHealthDays?
     /// The lift on this phone, with or without a watch. `nil` until the data is open.
@@ -866,7 +867,34 @@ final class AppModel {
         link.onDayLost = { [weak self] in try? self?.exchange?.dayWasLost() }
         link.onReady = { [weak self] in self?.sendToWatch(day: self?.reading == nil) }
         link.onScreen = { [watchOpener] in watchOpener.watchIsOn(isBusy: $0) }
+        link.onMotion = { [weak self] in
+            self?.open()
+            Task { await self?.lookAtWristMotion() }
+        }
         link.start()
+    }
+
+    func lookAtWristMotion() async {
+        guard phase == .ready else { return }
+        await wristMotion.look(file.state.motion)
+    }
+
+    func turnWristMotion(on isOn: Bool) { changeWristMotion { $0.turn(on: isOn, now: .now) } }
+
+    /// The watch hears of it with the day, and deletes its own.
+    func deleteWristMotion() {
+        let now = Date.now
+        changeWristMotion { $0.delete(now: now) }
+        _ = attempt("Not all of it was deleted") { try wristMotion.delete(until: now) }
+    }
+
+    private func changeWristMotion(_ change: (inout MotionWish) -> Void) {
+        var wish = file.state.motion ?? MotionWish()
+        change(&wish)
+        _ = attempt("That wasn't saved") {
+            try file.update { $0.motion = wish }
+            try loadChange()
+        }
     }
 
     /// What the watch hasn't confirmed yet, and the day if it says something new.
@@ -889,8 +917,8 @@ final class AppModel {
             known.snapshot, lastNight: known.lastNight, wishes: known.liftWishes(local.liftWishes),
             past: known.pastFacts,
             // For a watch with a version that knows no more than this.
-            tapsWhenRestIsOver: restReminder != .off, waitsForServer: known.waitsForServer, again: again,
-            now: .now)
+            tapsWhenRestIsOver: restReminder != .off, waitsForServer: known.waitsForServer,
+            motion: local.motion, again: again, now: .now)
     }
 
     private func receive(_ message: Data) {

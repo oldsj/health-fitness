@@ -50,6 +50,7 @@ struct SettingsScreen: View {
                         change this on your watch too: tap the rest during a lift.
                         """)
                 }
+                if model.hasWatch || model.local.motion != nil { WristMotionRows() }
             }
             Section {
                 NavigationLink("Which cards") { CardsScreen() }

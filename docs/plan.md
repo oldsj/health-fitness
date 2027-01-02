@@ -768,9 +768,9 @@ The migration makes records of the rows in `weight_day` that are there, as versi
 | Step | Done when |
 |---|---|
 | 31 | [J1 to J6 and V1 to V10](measuring.md#31-the-math) pass, on the Mac and on Linux. It has no dependency and reads no clock. The package is part of `make check` |
-| 32 | Each [real test](measuring.md#the-real-tests) can be done from one page, which shows pass or not, counts and errors, and nothing about the person. Clips and motion are deleted from the page. The [personal-data check](#personal-data-check) also refuses motion recordings and trained models, as it already does video |
+| 32 | Each [real test](measuring.md#the-real-tests) can be done from one page, which shows pass or not, counts and errors, and nothing about the person. Clips and motion are deleted from the page, which has nothing to do with the [motion of real lifts](measuring.md#raw-motion-of-lifts). The [personal-data check](#personal-data-check) also refuses motion recordings and trained models, as it already does video |
 | 33 | In the test copy, a jump is filmed, picked and saved in under a minute. The file is gone after the result, after a crash, and after going back without saving. Without the camera permission, typing still works. M1 and M2 are answered |
-| 34 | A set is on disk before its motion is looked at. With the feature off, no motion is read. No speed changes a next weight: the lift rules give the same answer with and without it. M3 and M7 are answered |
+| 34 | A set is on disk before its motion is looked at. With the feature off, no motion is read. The motion of a lift [may be kept](measuring.md#raw-motion-of-lifts), and synced to the user's own server once that is live (decided by the owner on January 2, 2027). The switch, the limits and the delete button are there, and so is the recording. No speed changes a next weight: the lift rules give the same answer with and without it. M3 and M7 are answered |
 | 35 | It works with no watch at all. A plate that isn't found gives no speed. The [filming screen](measuring.md#on-the-filming-screen) has a live level for tilt and lean, and says when the plate doesn't fit or isn't side-on. The angles are saved with the clip's numbers and corrected in the math. M4 and C6 are answered |
 | 36 | With the watch missing, late or on another set, the camera's number stands. M5 and M6 are answered, and joining is left out if M5 fails |
 | 37 | The new model passes the test the old way failed, on people and places it never saw. No clip and no model trained on private clips is in the repo |
@@ -832,7 +832,8 @@ Light, because there is one user and the design will change. No tests of screens
 | Delete removes everything, and only that user's data | 16 |
 | Import never guesses and never drops silently | 17 |
 | The limits on losing weight, and weight and the logs not being sent | 25, 26, 41, 42 |
-| Video and raw motion are deleted, and never in sync, the export or a log | 33 to 36 |
+| Video, and raw motion of anything but a lift, are deleted, and never in sync, the export or a log | 33 to 36 |
+| [Raw motion of lifts](measuring.md#raw-motion-of-lifts): only while it is switched on, all of it deleted with one button, and never in the way of a set | 34 |
 
 A bug that reached the owner gets a test. Everything in architecture.md marked "by hand" is checked on the real devices, in the test copy.
 

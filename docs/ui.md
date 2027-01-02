@@ -20,6 +20,14 @@ The [week](#the-honeycomb) is a jigsaw of seven pieces, drawn in `apple/Design`.
 6. **Firm about few things.** A sore spot isn't an alarm. The few signs that matter get a clear stop, said once.
 7. **Missing is not zero.** Say what isn't there, and what the app did without it.
 
+### One app on two devices
+
+These hold for every screen and every new feature:
+
+- **The phone and the watch are one app.** Whatever works on one is there on the other too. What only one can measure or show well, such as the motion of the wrist or a long list, appears on the other as its result.
+- **Nothing asks which device is used.** The user starts, logs and ends a workout on whichever is at hand, also changing in the middle, and nothing is lost or missing because of it.
+- **Nothing that the user does ever needs a Mac.** Not setting up, not getting data in or out, and not fixing something.
+
 ### Words
 
 - Short, plain, second person. Lead with what happens today, then why.
@@ -225,7 +233,7 @@ From ⋯ on Today. It holds everything about the user's week, their data, and no
 | Group | Rows |
 | --- | --- |
 | Your week | How many runs, rides, lifts and walks, days you can train, time on those days, "Keep it free" or "My usual rest day" for each of the others, "After a missed day": "Days can move" or "Keep my days", long run day, two workouts in a day, "Ride instead of running for now", "How much": Relaxed, Normal or Aggressive, and for each kind "I like this" or "Only what's needed" |
-| Lifting | "When rest is over": Nothing, Tap, or Tap and sound. Time for a lift, "Lift days always train legs" |
+| Lifting | "When rest is over": Nothing, Tap, or Tap and sound. ["Bar speed from your watch"](#lift), off at first, with the space that it takes and one button that deletes all of it on both devices. Time for a lift, "Lift days always train legs" |
 | Easy runs and rides | Heart rate limit, with where it comes from. Length of a ride or walk. Units |
 | Optional logs | The day, with Protein and Drinks. The week's food question. Keep my words. All off at first, each with "Never show this" |
 | Your data | Where your data comes from, what the app found, save a copy, share files for a spreadsheet |
@@ -345,6 +353,7 @@ The best option is chosen already, and the button names it: "Use the 10K". "Go a
 - **Working it out** shows progress and Cancel. A video that can't be used gets "No numbers from this video" and the reason, whatever it is.
 - **The result.** A clean shows peak speed. A squat or bench press shows average speed on the way up. Tap a rep to play it with its speed. The line gets thicker as the bar moves faster. Reduce Motion shows the whole path at once. If the video has another number of reps than the lift, a line says so, and the lift stays as it is. Nothing is saved yet, and the page says that the numbers are gone when you leave it. "Rough" is always there.
 - **Check the plate** shows one frame of the video with the circle that was followed and the path of the first rep. If the circle isn't on the rim, the numbers are wrong, and the page says so. The frame is hidden while the app isn't in front.
+- **From the watch.** If the switch in Settings is on, the watch records how the wrist moves in every lift while it is worn and measures, whichever device starts the lift or logs a set. The past lift has a line for each squat, bench press and deadlift that it recorded. The speed isn't worked out [yet](measuring.md#raw-motion-of-lifts), and the line says so. Later it stands there, marked "Rough". If nothing came an hour after such a lift, one line says "No watch data for this lift".
 - **Examples** are invented, marked as a demo, and only in debug builds.
 
 Tap “Sideways ×4” for true proportions. The optional question about the lifter’s side comes after the result and only changes “toward” and “away”. “Rough” explains what can throw the measurement off, and what was missing for this video, such as the lean of the phone. Earlier sets of the same exercise share one scale. Until sets are saved, only the examples have them.

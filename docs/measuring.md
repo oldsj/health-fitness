@@ -261,7 +261,7 @@ Each rung is built only if the one below isn't good enough.
 
 The default for the lifts below, but not for the power clean, and built after the camera.
 
-The watch measures during sets logged on it, and the user does nothing else. The set is saved first, always. The speed appears on the rest screen a moment later: "0.46 m/s. Last rep 18% slower."
+The watch measures in every lift while it is worn, whichever device logs the sets, and the user does nothing else. The set is saved first, always. At first the speed is only on the page of the past lift, on the phone. Later it appears on the rest screen too, a moment after the set: "0.46 m/s. Last rep 18% slower."
 
 | Exercise | What studies show | At first |
 | --- | --- | --- |
@@ -273,7 +273,8 @@ The watch measures during sets logged on it, and the user does nothing else. The
 | **Pull-ups, dips, machines, dumbbells** | The wrist doesn't move with the weight, or each hand moves alone | Not measured |
 
 - **It needs a short stop at the top** (on the floor for a deadlift). Small errors add up, and each stop resets them. Sets without one are marked rough.
-- **Without a watch workout running, nothing is recorded.**
+- **Without a watch workout running, nothing is recorded.** Only the test copy, which has none, records as long as it is open.
+- **It is off until the user switches it on,** in Settings on the phone. What is kept of it is in [raw motion of lifts](#raw-motion-of-lifts).
 
 ### With the phone's camera
 
@@ -313,10 +314,22 @@ Phone on a tripod, about 3 m to the side, at the height of the middle of the lif
 - **In the phone app,** the recorder requires 240 frames a second. The lean and tilt at the start go into the math. The app deletes the recording as soon as it is measured, refused or canceled, or when the person leaves. A picked video stays in Photos and isn't copied. Saving the numbers comes later: see [what one saved set holds](#what-one-saved-bar-set-holds).
 - **Deleted when you leave the result** in the test app, or sooner if you tap Delete or Save to Photos. Anything left over from a crash is deleted at the next start.
 - **Keeping it** puts it in the user's own Photos. The app says that Photos may copy it to iCloud. It keeps no copy.
-- **Never in sync, a backup, the export file or a log.** Only numbers are stored.
+- **Video is never in sync, a backup, the export file or a log.** Only numbers are stored.
 - **Filmed without sound,** so the app never asks for the microphone. It asks for the camera at the first use.
-- **Raw motion from the watch** is deleted once the set's speed is worked out, or at the end of the workout.
+- **Raw motion from the watch** is deleted once it was used, and never synced, except that of lifts, below.
 - **Training on one's own clips** is a separate choice, off by default, with its own screen. It copies the chosen clips and their two frame numbers to the user's own computer, and nowhere else. They never go into the repo. **A model trained on them is personal too** and stays out of the repo, in a folder that git ignores.
+
+### Raw motion of lifts
+
+It may be kept, and synced to the user's own server once that is live. **Only for the speed of the bar,** and only after the user switched it on. Decided by the owner on January 2, 2027, so that a better calculation can be used on earlier sets too. Video and all other health data keep their rules.
+
+- **The switch** is "Bar speed from your watch" in Settings, off at first. It says what is recorded and what for, and that it isn't sent to a server yet.
+- **Recorded** in every lift that the watch measures, whichever device started it or logs the sets.
+- **Kept** are only the sets of squats, bench presses and deadlifts with a barbell, [cut out by their time](architecture.md#one-lift-on-the-phone-and-the-watch). Everything between them goes once the lift is over, and so does a lift without sets. No other exercise, and never the power clean.
+- **Its home is the phone.** At most 200 MB there, which is about 1,000 sets or more, and 50 MB on the watch. The oldest goes first.
+- **One button deletes all of it** on both devices. What the watch sends later from before that is deleted as it arrives.
+- **Not in** the export, a device backup, a spreadsheet, a log or an answer to Claude.
+- **No speed yet.** The calculation isn't joined: `wristSpeed` in `apple/App/Bar/WristSpeed.swift` is its place.
 
 ## The real tests
 
@@ -402,8 +415,9 @@ speed_fit (id, exercise_id, slope_milli, offset_mm_s, reps, made_on, method_vers
 
 - **Three new kinds, each in its own migration** when its step is built. The lift log and `workout` don't change.
 - **Watch motion:** [`CMBatchedSensorManager`](https://developer.apple.com/documentation/coremotion/cmbatchedsensormanager) gives motion 200 times a second on Series 8 and Ultra, only during a workout session. For newer models, ask `isDeviceMotionSupported`. On the others `CMMotionManager` gives up to 100, which was as good on invented sets. Read the real rate from the sensor.
-- **After the set is on disk,** never before: motion from the end of the rest to the tap, at most 3 minutes, is worked out in the background. The [100 ms](architecture.md#speed-requirements) for saving a set don't move.
-- **With the camera:** the watch sends the set's motion to the phone after the set. If it doesn't arrive before the next set, the camera's own number stands.
+- **The app uses `CMMotionManager` at 100 a second,** so that every watch gives the same. Each set is [one file](../apple/AppLogic/Sources/AppLogic/MotionFile.swift), named by its ID: a header of 16 bytes and 16 bytes for each sample, so at most 200 KB.
+- **After the set is on disk,** never before: motion is cut and worked out in the background, once the lift is over. The [100 ms](architecture.md#speed-requirements) for saving a set don't move.
+- **With the camera:** the watch sends the motion of its sets to the phone after the lift. Until it arrives, the camera's own number stands.
 - **Frame times** come from the capture session's [clock](https://developer.apple.com/documentation/avfoundation/avcapturesession/synchronizationclock).
 - **Video files** go to the app's temporary folder, are left out of backups and have full file protection. Deleting one doesn't depend on the result being saved.
 - **Vision** has [body points](https://developer.apple.com/documentation/vision/detecting-human-body-poses-in-images) down to the ankle and an object tracker. For any other model, check the license of the model *and* of its training pictures.

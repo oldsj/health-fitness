@@ -391,6 +391,15 @@ A watch app that isn't in front and records no workout can't be reached, so a se
 
 **One device reminds** when a rest is over: the one that the last set was logged on, because the user is there. Both work that out from the same events (`LiftFlow.remindsHere`). While they are apart, each knows only its own sets, so both can remind only if the user logged on both. The phone's is a local notification, which goes away when the next set starts on the watch.
 
+**The motion of the wrist** is an extra [for the speed of the bar](measuring.md#raw-motion-of-lifts), beside the lift and never in its way:
+
+1. **The set comes first.** `LiftModel.lookAtMotion` runs after a tap is on disk, its haptic has played and it is on its way. It only hands over which lift goes on. The sensor and the files have [a queue of their own](../apple/WatchApp/WristMotion.swift), and nothing waits for it.
+2. **An error ends the recording, and nothing else.** It goes to the log as a code. The next set tries again. With less than 200 MB free on the watch nothing is recorded, so that there is room for the sets.
+3. **During the lift** the watch writes a file every 10 minutes, in a folder for the lift. The times in a file end after 71 minutes, and after a crash or a clock that was set back a new one begins.
+4. **After it** each set is cut out by the time it was logged: from the set before it, at most 120 seconds back, to 3 seconds after. Not before the phone has said that it has no more sets (`InStep.together`), or after a day without a word from it. Only once all sets are written does the rest go. If the app stops in between, it happens again.
+5. **To the phone** each goes as a file, under the ID of its set. The watch deletes it when the system says that it arrived. The same one twice is one.
+6. **The switch and the deletion** go to the watch with the day, as one value (`MotionWish`). What was recorded up to the deletion goes, whenever it turns up.
+
 #### What one lift on both doesn't do yet
 
 Tried in simulators and in tests with random taps, clocks and messages. **Nobody has tried it on a real phone and watch yet [S7].** Known to be missing:
@@ -1236,7 +1245,7 @@ Built and tested with invented data. Nothing is deployed yet.
 
 ### Privacy, backup and deletion
 
-- **Upload less.** Send daily numbers, [one value a day](#a-value-for-each-day) of the other readings, workout summaries, the best times of runs, typed results, pain and feel check-ins, goals, plans and lift logs. No single sample is sent, such as raw heart rate, and no [GPS route](running.md#where-the-route-is-kept), which our app never keeps. Weight, food answers and the daily log [aren't sent yet](food-and-weight.md#privacy). [Video and raw motion](measuring.md#video-and-motion-data) are never uploaded or kept.
+- **Upload less.** Send daily numbers, [one value a day](#a-value-for-each-day) of the other readings, workout summaries, the best times of runs, typed results, pain and feel check-ins, goals, plans and lift logs. No single sample is sent, such as raw heart rate, and no [GPS route](running.md#where-the-route-is-kept), which our app never keeps. Weight, food answers and the daily log [aren't sent yet](food-and-weight.md#privacy). [Video, and raw motion of anything but a lift](measuring.md#video-and-motion-data), are never uploaded or kept. [Raw motion of lifts](measuring.md#raw-motion-of-lifts) may be kept and, once the server is live, synced to the user's own server: only for the speed of the bar, and only if the user switched it on. No version sends it yet.
 - **No iCloud.** Apps may not store personal health information there ([guideline 5.1.3](https://developer.apple.com/app-store/review/guidelines/)). Don't use CloudKit, and exclude our database from device backups. That is a cautious reading of the rule, and it makes our server the only automatic backup, beside a folder that [the user picks](#before-the-server-ships).
 - **Encryption.** TLS in transit. Cloudflare [encrypts Durable Object data at rest](https://developers.cloudflare.com/durable-objects/reference/data-security/) with its own keys, and the Worker does so first [with ours](#encryption-with-our-own-key). Encrypting on the phone would keep Cloudflare from reading the data but would rule out a web view, and a lost key would mean lost data. Not planned.
 - **On the device,** use file protection "until first unlock". The phone must be able to save sets while locked.

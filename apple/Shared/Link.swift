@@ -1,5 +1,6 @@
 import AppLogic
 import Foundation
+import Store
 import WatchConnectivity
 
 /// The connection between the phone and the watch. It carries what `Exchange` makes and knows nothing of
@@ -10,7 +11,7 @@ import WatchConnectivity
 @MainActor
 final class Link: NSObject {
     /// The names in the dictionaries that WatchConnectivity takes.
-    private enum Kind: String { case day, records, receipts, hello, onScreen, heart }
+    private enum Kind: String { case day, records, receipts, hello, onScreen, heart, motion }
 
     /// Called for everything that comes in.
     var onDay: (Data) -> Void = { _ in }
@@ -21,6 +22,8 @@ final class Link: NSObject {
     var onScreen: (_ isBusy: Bool) -> Void = { _ in }
     /// The last day couldn't be delivered.
     var onDayLost: () -> Void = {}
+    /// The motion of a set came from the watch and is in its folder.
+    var onMotion: () -> Void = {}
     /// On the watch: what it measures right now. Only the phone asks, and the answer is kept nowhere.
     static var heart: () -> Data? = { nil }
 
@@ -32,7 +35,10 @@ final class Link: NSObject {
     func start() {
         #if DEBUG && targetEnvironment(simulator)
             if let folder {
-                folder.start { [weak self] in self?.receive($1, Kind(rawValue: $0)) }
+                folder.start { [weak self] in
+                    if $0 == Kind.motion.rawValue { Self.takeMotion($1) }
+                    self?.receive($1, Kind(rawValue: $0))
+                }
                 return isReadyAgain()
             }
         #endif
@@ -164,6 +170,31 @@ final class Link: NSObject {
         return true
     }
 
+    /// On the watch: the motion of these sets. Each file stays here until it has arrived, so after an error the next call
+    /// sends it again.
+    func send(motionOf sets: [RecordID]) {
+        guard isReady else { return }
+        #if DEBUG && targetEnvironment(simulator)
+            if let folder {
+                for set in sets {
+                    guard let data = try? Data(contentsOf: Self.motion.file(of: set)) else { continue }
+                    folder.send(
+                        [Data(set.text.utf8) + data], Kind.motion.rawValue, inPlaceOfWaiting: false)
+                    Self.motion.remove(set)
+                }
+                return
+            }
+        #endif
+        let onTheirWay = Set(
+            session.outstandingFileTransfers.compactMap { $0.file.metadata?["set"] as? String })
+        for set in sets where !onTheirWay.contains(set.text) {
+            session.transferFile(
+                Self.motion.file(of: set), metadata: ["kind": Kind.motion.rawValue, "set": set.text])
+        }
+    }
+
+    private nonisolated static var motion: MotionFolder { MotionFolder(in: DataFolder.url) }
+
     /// Only in the simulator.
     private func isSentToFolder(_ messages: [Data], _ kind: Kind, inPlaceOfWaiting: Bool = true) -> Bool {
         #if DEBUG && targetEnvironment(simulator)
@@ -174,6 +205,18 @@ final class Link: NSObject {
             return false
         #endif
     }
+
+    #if DEBUG && targetEnvironment(simulator)
+        /// The ID of the set, which is always as long, and then the file.
+        private static func takeMotion(_ data: Data) {
+            guard let set = String(data: data.prefix(36), encoding: .utf8).flatMap(RecordID.init) else {
+                return
+            }
+            let file = URL.temporaryDirectory.appending(path: set.text)
+            try? data.dropFirst(36).write(to: file)
+            try? motion.take(file, as: set)
+        }
+    #endif
 
     // MARK: Receiving
 
@@ -195,6 +238,7 @@ final class Link: NSObject {
             case .records, .receipts, .hello: onMessage(data)
             case .onScreen: onScreen(data.first == 1)
             case .heart: break
+            case .motion: onMotion()
             }
         }
     }
@@ -243,6 +287,11 @@ extension Link: WCSessionDelegate {
     }
     /// The system deletes the file when this returns.
     nonisolated func session(_ session: WCSession, didReceive file: WCSessionFile) {
+        if let set = (file.metadata?["set"] as? String).flatMap(RecordID.init) {
+            _ = try? DataFolder.make()
+            try? Self.motion.take(file.fileURL, as: set)
+            return receive(Data(), .motion)
+        }
         receive(
             try? Data(contentsOf: file.fileURL),
             (file.metadata?["kind"] as? String).flatMap(Kind.init(rawValue:)))
@@ -251,6 +300,10 @@ extension Link: WCSessionDelegate {
     nonisolated func session(
         _ session: WCSession, didFinish fileTransfer: WCSessionFileTransfer, error: (any Error)?
     ) {
+        if let set = (fileTransfer.file.metadata?["set"] as? String).flatMap(RecordID.init) {
+            if error == nil { Self.motion.remove(set) }
+            return
+        }
         try? FileManager.default.removeItem(at: fileTransfer.file.fileURL)
         guard error != nil, fileTransfer.file.metadata?["kind"] as? String == Kind.day.rawValue else {
             return

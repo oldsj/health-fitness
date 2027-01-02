@@ -32,9 +32,16 @@ struct PastLiftScreen: View {
             let rests = lift.rests
             List {
                 let barSets = lift.barSets
-                if !barSets.isEmpty {
+                let wristSets = lift.wristSets.filter { model.wristMotion.sets.contains($0.id) }
+                let isMissing =
+                    model.wristMotion.isRead
+                    && model.local.motion?.misses(lift, having: model.wristMotion.sets, now: .now) == true
+                if !barSets.isEmpty || !wristSets.isEmpty || isMissing {
                     Section {
-                        NavigationLink("Bar path and speed") { BarScreen(sets: barSets) }
+                        if !barSets.isEmpty {
+                            NavigationLink("Bar path and speed") { BarScreen(sets: barSets) }
+                        }
+                        WristRows(sets: wristSets, isMissing: isMissing)
                     }
                 }
                 if let records = model.records, let note = records.note(on: id) {
@@ -78,6 +85,7 @@ struct PastLiftScreen: View {
                 }
             }
             .readsRecords()
+            .task { await model.lookAtWristMotion() }
             .navigationTitle("\(lift.start.workoutName), \(lift.day.date.text())")
             .navigationBarTitleDisplayMode(.inline)
             .sheet(item: $editing) { set in

@@ -271,8 +271,10 @@ final class WatchModel {
             guard phase == .ready else { return }
             tellPhone()
             if let records = try? exchange.unsent() { link.send(records) }
+            if lifting.lift?.state != .live { lifting.motion.sendWhatIsLeft() }
             askForDay()
         }
+        lifting.motion.send = { [weak self] in self?.link.send(motionOf: $0) }
         link.start()
     }
 
@@ -321,7 +323,8 @@ final class WatchModel {
         open()
         guard phase == .ready, let received = try? exchange.receive(message, now: .now) else { return }
         if let reply = received.reply { link.send(receipts: reply) }
-        if received.hasChanges || received.isNewDevice { reload() }
+        // The phone may have just said that it has no more sets.
+        if received.hasChanges || received.isNewDevice { reload() } else { lifting.lookAtMotion() }
     }
 
     #if DEBUG

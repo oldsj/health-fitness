@@ -114,6 +114,7 @@ targets:
         INFOPLIST_KEY_NSHealthShareUsageDescription: Reads your workouts, heart rate, distance and effort, to pick today's workout without the phone.
         INFOPLIST_KEY_NSHealthUpdateUsageDescription: Saves the runs and lifts you do on your watch as workouts, with how hard they were and the distance and route of a run, so they count in Fitness and your other apps.
         INFOPLIST_KEY_NSLocationWhenInUseUsageDescription: Records the route of your run while it is going on, and saves it with the run in Apple Health.
+        INFOPLIST_KEY_NSMotionUsageDescription: Records how your wrist moves during a lift to work out how fast the bar goes, only if you turn that on.
         # Only the background modes. The other keys are made from the settings here.
         INFOPLIST_FILE: WatchApp/Info.plist
     dependencies:

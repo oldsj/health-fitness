@@ -27,17 +27,38 @@ extension LiftSession {
     var barSets: [LoggedBarSet] {
         exercises.flatMap { exercise -> [LoggedBarSet] in
             guard let shape = BarSet.Shape(exercise.plan) else { return [] }
-            var counts: [SetRole: Int] = [:]
-            return exercise.sets.compactMap { set in
-                counts[set.role, default: 0] += 1
-                guard set.state == .done, let result = set.result, result.reps > 0 else { return nil }
-                let hasMore = exercise.sets.count { $0.role == set.role } > 1
-                return LoggedBarSet(
-                    lift: id, id: set.id, exercise: exercise.plan.name,
-                    name: set.role.name + (hasMore ? " \(counts[set.role] ?? 1)" : ""),
-                    isWarmup: set.role == .warmup, weight: set.weight?.text, reps: result.reps,
+            return exercise.doneSets.map { set, name, reps in
+                LoggedBarSet(
+                    lift: id, id: set.id, exercise: exercise.plan.name, name: name,
+                    isWarmup: set.role == .warmup, weight: set.weight?.text, reps: reps,
                     day: day.date.text(), shape: shape)
             }
+        }
+    }
+
+    /// The sets that were done, of the exercises whose speed the watch can give.
+    var wristSets: [LoggedWristSet] {
+        exercises.flatMap { exercise -> [LoggedWristSet] in
+            guard let kind = WristLift(exercise.plan) else { return [] }
+            return exercise.doneSets.map { set, name, reps in
+                LoggedWristSet(
+                    id: set.id, exercise: kind, reps: reps,
+                    words: "\(exercise.plan.name), \(name.lowercased()) · "
+                        + (set.weight.map { "\(reps) × \($0.text)" } ?? repWords(reps)))
+            }
+        }
+    }
+}
+
+extension LiftSession.Exercise {
+    /// With "Set 2", or only "Set" if there is no other one.
+    fileprivate var doneSets: [(set: LiftSession.Set, name: String, reps: Int)] {
+        var counts: [SetRole: Int] = [:]
+        return sets.compactMap { set in
+            counts[set.role, default: 0] += 1
+            guard set.state == .done, let result = set.result, result.reps > 0 else { return nil }
+            let hasMore = sets.count { $0.role == set.role } > 1
+            return (set, set.role.name + (hasMore ? " \(counts[set.role] ?? 1)" : ""), result.reps)
         }
     }
 }
