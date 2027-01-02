@@ -93,7 +93,7 @@ From then on Cloudflare holds a copy of your training data, encrypted, and of a 
 - **Your login** gets a passkey (Touch ID), and the backup codes go in 1Password: [Dashboard](https://dash.cloudflare.com/), your profile icon > **My Profile > Authentication > Security Key Authentication > Add** ([Cloudflare](https://developers.cloudflare.com/fundamentals/user-profiles/2fa/)).
 - **Nobody else is in the account:** **Manage account > Members** shows only you ([Cloudflare](https://developers.cloudflare.com/fundamentals/manage-members/manage/)). A member could read what the server can.
 - **An email when it starts to cost money,** for example at $5: **[Billing](https://dash.cloudflare.com/?to=/:account/billing) > Billable Usage > Create budget alert** ([Cloudflare](https://developers.cloudflare.com/billing/manage/budget-alerts/)). It warns and stops nothing.
-- **Decide how long backups stay after somebody deletes everything:** `BACKUP_DAYS_AFTER_DELETE` in [wrangler.jsonc](../wrangler.jsonc). It is 0 now, so a delete can't be undone. With 30, it can be for 30 days, and the backups stay that long too. A change needs a commit, then `deploy lab`, `restore-test lab` and `deploy live`.
+- **Backups stay for 30 days after somebody deletes everything,** so for that long a delete can be undone. That is `BACKUP_DAYS_AFTER_DELETE` in [wrangler.jsonc](../wrangler.jsonc). The lab has 0, because its restore test checks that a delete takes the backups with it. A change needs a commit, then `deploy lab`, `restore-test lab` and `deploy live`.
 - **Your yes to real data** ([OK 5](../../docs/plan.md#points-that-need-the-owners-explicit-ok)). The script asks for the words `real data`.
 
 ## Second sitting: the iPhone
