@@ -3,6 +3,7 @@
 
 // The label under the icon, on the phone and the watch.
 APP_DISPLAY_NAME = Training
+APP_DISPLAY_NAME[config=Debug] = Try Training
 BUNDLE_ID_PREFIX = com.example
 DEVELOPMENT_TEAM = TEAMID
 

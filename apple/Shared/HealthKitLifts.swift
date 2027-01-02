@@ -3,7 +3,15 @@ import Foundation
 import HealthKit
 
 /// Our lifts in Apple Health. On each device this is another app to Health, which finds only its own workouts here.
+///
+/// The test copy on a real device never asks for access and never saves here.
 struct HealthKitLifts: LiftHealth {
+    #if DEBUG && !targetEnvironment(simulator)
+        private static let isOff = true
+    #else
+        private static let isOff = false
+    #endif
+
     let store = HKHealthStore()
 
     static let heartRate = HKQuantityType(.heartRate)
@@ -17,7 +25,7 @@ struct HealthKitLifts: LiftHealth {
     ]
 
     func isUndecided() async -> Bool {
-        guard HKHealthStore.isHealthDataAvailable() else { return false }
+        guard !Self.isOff, HKHealthStore.isHealthDataAvailable() else { return false }
         let status = try? await store.statusForAuthorizationRequest(toShare: Self.shared, read: Self.read)
         // Health doesn't always say. Without an answer about workouts nothing can be measured, so it is asked for.
         return status == .shouldRequest || store.authorizationStatus(for: .workoutType()) == .notDetermined
@@ -31,7 +39,7 @@ struct HealthKitLifts: LiftHealth {
     var isUnasked: Bool { store.authorizationStatus(for: .workoutType()) == .notDetermined }
 
     func askForAccess() async {
-        guard HKHealthStore.isHealthDataAvailable() else { return }
+        guard !Self.isOff, HKHealthStore.isHealthDataAvailable() else { return }
         try? await store.requestAuthorization(toShare: Self.shared, read: Self.read)
     }
 
@@ -69,6 +77,7 @@ struct HealthKitLifts: LiftHealth {
     }
 
     func save(lift: UUID, from start: Date, to end: Date, version: Int) async throws -> UUID {
+        if Self.isOff { throw HKError(.errorHealthDataUnavailable) }
         let configuration = HKWorkoutConfiguration()
         configuration.activityType = .traditionalStrengthTraining
         configuration.locationType = .indoor

@@ -67,6 +67,9 @@ targets:
         buildPhase: resources
     settings:
       configs:
+        # Another icon and name, so nobody takes the test copy for the real app.
+        Debug:
+          ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon-Test
         Release:
           EXCLUDED_SOURCE_FILE_NAMES: pain.json
       base:
@@ -101,6 +104,9 @@ targets:
     platform: watchOS
     sources: [WatchApp, Demo, Shared, App/Words.swift, App/HealthKitSource.swift, App/Assets.xcassets]
     settings:
+      configs:
+        Debug:
+          ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon-Test
       base:
         PRODUCT_BUNDLE_IDENTIFIER: $(APP_BUNDLE_ID).watchkitapp
         CODE_SIGN_ENTITLEMENTS: WatchApp/WatchApp.entitlements

@@ -4,7 +4,8 @@
 #   device.sh build     build it, signed for development. Needs no device
 #   device.sh install   register what is plugged in, sign for it, install on the phone and then the watch
 #
-# It is the real app with its real ID, so it goes over the one that is there and keeps its data. IDs
+# It is the real app with its real ID, so it goes over the one that is there and keeps its data. With COPY=test it is the
+# test copy: another app with its own ID, name, icon and invented data, which leaves the real one and Health alone. IDs
 # come from Local.xcconfig and none is printed. The same App Store Connect key as for uploads signs in.
 set -eu
 cd "$(dirname "$0")/../../apple"
@@ -33,11 +34,16 @@ key_file=$keys/AuthKey_$key_id.p8
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
-data=DerivedData/Device
-app=$data/Build/Products/Release-iphoneos/App.app
+# The test copy is as fast as the real app, or its rules would take seconds on a phone.
+case ${COPY:-} in
+'') kind=Release data=DerivedData/Device fast='' ;;
+test) kind=Debug data=DerivedData/DeviceTest fast='SWIFT_OPTIMIZATION_LEVEL=-O ENABLE_DEBUG_DYLIB=NO ENABLE_TESTABILITY=NO' ;;
+*) stop "COPY is test, or left out for the real app." ;;
+esac
+app=$data/Build/Products/$kind-iphoneos/App.app
 number=$data/build-number
 
-xcodebuild -project App.xcodeproj -target App -configuration Release -showBuildSettings \
+xcodebuild -project App.xcodeproj -target App -configuration "$kind" -showBuildSettings \
   >"$work/settings" 2>"$work/log" || stop "Xcode can't read the project. Run \`make project\`."
 setting() { sed -n "s/^ *$1 = //p" "$work/settings" | head -1; }
 team=$(setting DEVELOPMENT_TEAM)
@@ -55,7 +61,8 @@ clean() {
 
 # Builds and signs for one destination. Xcode registers that device with the team if it is new.
 sign_for() {
-  if ! xcodebuild build -project App.xcodeproj -scheme "$1" -configuration Release -destination "$2" \
+  # shellcheck disable=SC2086 # Several settings, or none.
+  if ! xcodebuild build -project App.xcodeproj -scheme "$1" -configuration "$kind" -destination "$2" $fast \
     -derivedDataPath "$data" -jobs "${XCODE_JOBS:-4}" CURRENT_PROJECT_VERSION="$(cat "$number")" \
     -allowProvisioningUpdates -allowProvisioningDeviceRegistration -authenticationKeyPath "$key_file" \
     -authenticationKeyID "$key_id" -authenticationKeyIssuerID "$issuer" >"$work/log" 2>&1; then
