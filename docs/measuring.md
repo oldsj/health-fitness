@@ -348,7 +348,7 @@ Done in the test app. The pass marks are judgment, set before anyone has measure
 
 ## 31. The math
 
-**The camera's part is built for the power clean and for lifts that are lowered first,** in Rust: [`core/crates/bar`](#one-version-for-the-mac-and-the-phone). The rest is still to come: jumps, the watch, and both together.
+**The camera's part is built for the power clean and for lifts that are lowered first,** in Rust: [`core/crates/bar`](#one-version-for-the-mac-and-the-phone). **The watch's part is built too,** in the same crate: [what it does](#the-watchs-part). Jumps, and both together, are still to come.
 
 A package of its own, `packages/Measure`: pure Swift, no dependencies, builds on Linux, reads no clock. Input is numbers with times. It never sees a video, a sensor or a device. Each piece has a function that makes invented signals and one that measures them, so a test compares the two. Same seed, same signal.
 
@@ -395,6 +395,43 @@ The pass mark is the error that 95 of 100 reps stay under, in m/s, over at least
 - **V10. Nothing there:** no movement, a walk to the water fountain, one rep, a set cut off in the middle, a plate never seen. → No speed, never a made-up one.
 - **Known weak spot:** in about 1 set in 50 the trial version took a slow part of a rep for a stop and lost the whole set. When the stops don't fit a sensible set, the answer is "rough" or nothing.
 - **Passing here proves the math, not the method.** Real wrists and gyms are M1 to M7.
+
+#### The watch's part
+
+`core/crates/bar/src/wrist.rs` measures squats, bench presses and deadlifts from the motion of one set, and gives the reps or one plain reason. Each rep has the time, the distance, and the average and peak speed of its way up. The set has the slowdown and why it is rough, which it always is. The number of logged reps changes nothing but a remark: "The watch counted 4 reps, and you logged 5." Swift calls `wristSpeed(file:lift:logged:)`.
+
+**The file, version 1.** One for each set, little endian. It doesn't say which exercise, weight or reps: those are found by the set's ID, which is the file's name.
+
+| Bytes | What |
+| --- | --- |
+| 0 to 3 | `LMO1` |
+| 4 to 5 | Samples a second asked for, 100 |
+| 6 to 7 | Zero |
+| 8 to 15 | Time of the first sample, in microseconds since 1970 UTC, with a sign |
+| Then 16 for each sample | Microseconds since the first sample (4, no sign). Acceleration without gravity, three times 2 bytes in 1/2048 g. Gravity, three times 2 bytes in 1/16384 g |
+
+- **Which way is up.** Core Motion reads 1 g downward at rest and nothing in free fall, so its acceleration points against the real one. Its part along gravity is therefore up. **Check this with the first real recording:** if it is wrong, squats get no number.
+- **Stops are guesses at first.** A bar that moves evenly looks as still as one at rest. So every pair of possible stops is tried. Between two real ones, speed and height come out near zero by themselves, and there is exactly one way down and up. The row of stops with the most such reps and the smallest corrections wins.
+- **What the sensor reads at rest** is taken from other still moments within 10 s in which the watch was held the same way.
+- **A deadlift is measured from the floor to the stop at the top,** if there is one, because a bar that hits the floor is too quick for the sensor. So the last rep may be dropped.
+- **No number, but a reason:** a damaged file, more than 0.05 s missing within or up to 15 s before the set, reps without a stop before, between or after the others, distances that don't fit the lift (squat and deadlift 25 to 100 cm, bench press 15 to 70), and fewer than two reps.
+- **A wrist that turns more than 40 degrees** isn't holding the bar. That keeps out most of what hands do between sets.
+
+**Measured with invented sets,** 300 reps of each lift for each line, after up to half a minute of walking and arm movements. The errors are what 95 of 100 stay under, for the worst of the three lifts. No rep was missed or invented, and no set refused.
+
+| | Average speed, m/s | Slowdown, in points |
+| --- | --- | --- |
+| **V1**, no errors | 0.012 | 1 |
+| **V2**, usual | 0.009 | 2 |
+| **V3**, wrist moves 3 cm | 0.024 | 2 |
+| **V4**, steady error 0.15 | 0.009 | 2 |
+| **V4**, noise 0.15 | 0.012 | 4 |
+| Usual, and the body sways by 1 cm each way | 0.025 | 8 |
+
+- **Where it gets worse.** Swaying by 2 cm: 0.045, and 24 of 180 sets had reps missing or no number, most of them bench presses. A way up of 3 s at an even speed: up to 0.05 off, in a deadlift 0.07, and 0.1 with a hard landing.
+- **V7, hardly a stop.** With no stop at the top, none of 180 sets got a number. With 0.1 s about 1 in 16 did, and with 0.2 s about 2 in 3. Those numbers were within 0.04 in all sets but one, but about 1 in 10 of the sets had reps missing, with the remark.
+- **V10, nothing there.** In 300 stretches of 90 s of walking and arm movements no squat or bench press was invented, and one pair of deadlifts was.
+- **Not tried, because only real wrists can show it:** how still a lifter really stands under a heavy bar, how the watch's own filter handles a hard landing, and standing up between deadlifts without the bar, which can look like a rep.
 
 ## For builders
 
